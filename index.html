@@ -402,6 +402,11 @@
   .deadline-status.vicina{background:var(--amber-soft); color:var(--amber-ink);}
   .deadline-status.lontana{background:var(--green-soft); color:var(--green);}
   .deadline-del{background:none; border:none; color:var(--ink-faint); font-size:15px; padding:4px 2px 4px 6px; cursor:pointer; flex-shrink:0;}
+  .deadline-last{font-size:11.5px; color:var(--ink-faint); margin-top:3px;}
+  .deadline-actions{margin-top:8px;}
+  .deadline-renew{background:var(--surface-2); border:1px solid var(--amber-line); color:var(--amber-ink); font-size:12.5px; font-weight:600; padding:7px 14px; border-radius:100px; cursor:pointer;}
+  .rin-titolo{font-size:16px; font-weight:600; margin:-6px 0 2px;}
+  .rin-sub{font-size:12.5px; color:var(--ink-faint); margin-bottom:16px;}
   .seed-btn{width:100%; background:var(--surface-2); border:1px dashed var(--border); color:var(--ink-muted); font-size:12.5px; padding:11px; border-radius:10px; cursor:pointer; margin-bottom:14px;}
 
   .report-head{display:flex; align-items:flex-start; gap:10px;}
@@ -510,6 +515,10 @@
   .sheet-head h3{ font-size:19px !important; }
   .empty-state{ font-size:16px !important; }
   .deadline-status{ font-size:13px !important; }
+  .deadline-renew{ font-size:16px !important; padding:9px 16px !important; }
+  .deadline-last{ font-size:14px !important; }
+  .rin-titolo{ font-size:20px !important; }
+  .rin-sub{ font-size:15px !important; }
   /* ===== Riconciliazione carte: stile allineato al resto del gestionale ===== */
   .rec-verdict{margin:0 0 14px; padding:20px 18px; border-radius:var(--radius); background:var(--surface); border:1px solid var(--border); border-top:2px solid var(--amber-line); position:relative; overflow:hidden;}
   .rec-eyebrow{font-size:10.5px; letter-spacing:0.14em; text-transform:uppercase; color:var(--ink-faint);}
@@ -785,6 +794,32 @@
     <div class="form-row"><label>Scadenza</label><input type="date" id="dlData"></div>
     <div class="form-row"><label>Nota (opzionale)</label><textarea id="dlNota" rows="1" placeholder="es. importo, riferimento..."></textarea></div>
     <button class="save-btn" id="saveDeadline">Salva scadenza</button>
+  </div>
+</div>
+
+<!-- Rinnovo scadenza -->
+<div class="overlay" id="overlayRinnovo">
+  <div class="sheet">
+    <div class="sheet-head"><h3>Rinnova scadenza</h3><button id="closeSheetRin">✕</button></div>
+    <div class="rin-titolo" id="rinTitolo"></div>
+    <div class="rin-sub" id="rinSub"></div>
+    <div class="form-row"><label>Data dell'operazione</label><input type="date" id="rinData"></div>
+    <div class="form-row"><label>Prossima scadenza fra</label>
+      <select id="rinPeriodo">
+        <option value="1">1 mese</option>
+        <option value="3">3 mesi</option>
+        <option value="6">6 mesi</option>
+        <option value="12">1 anno</option>
+        <option value="24">2 anni</option>
+        <option value="36">3 anni</option>
+        <option value="60">5 anni</option>
+        <option value="120">10 anni</option>
+        <option value="0">Scelgo io la data</option>
+      </select>
+    </div>
+    <div class="form-row"><label>Nuova scadenza</label><input type="date" id="rinNuova"></div>
+    <button class="save-btn" id="saveRinnovo">Segna come rinnovata</button>
+    <button class="save-btn secondary" id="annullaRinnovo" style="display:none;">Annulla l'ultimo rinnovo</button>
   </div>
 </div>
 
@@ -1231,6 +1266,13 @@
       if(!target[key]) target[key] = [];
       const ids = new Set(target[key].map(x=>x && x[idField]));
       localArr.forEach(x=>{ if(x && !ids.has(x[idField])){ target[key].push(x); ids.add(x[idField]); } });
+    });
+    // Scadenze rinnovate: stessa scadenza (stesso id) in locale e nel cloud → tengo la versione più recente,
+    // così un rinnovo appena fatto non torna alla data vecchia alla prima sincronizzazione.
+    (localSnapshot.deadlines || []).forEach(ld=>{
+      if(!ld || !ld.updatedAt) return;
+      const i = target.deadlines.findIndex(x=>x && x.id===ld.id);
+      if(i>=0 && (!target.deadlines[i].updatedAt || ld.updatedAt > target.deadlines[i].updatedAt)) target.deadlines[i] = ld;
     });
     // Giorni (corse e spese): se il cloud "vince" ma era in realtà una copia meno aggiornata, le voci
     // registrate solo in locale (es. una corsa appena scansionata) non devono sparire. Unisco le
@@ -5195,7 +5237,7 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
       renderMain();
     });
     banner.addEventListener('click', ()=>{
-      document.querySelector('.tabs button[data-tab="scadenze"]').click();
+      goToTab('scadenze');
     });
   }
 
@@ -5215,7 +5257,8 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
       ];
       let added=0;
       standard.forEach(s=>{
-        const exists = state.deadlines.some(d=>d.titolo===s.titolo && d.scadenza===s.scadenza);
+        // Una scadenza già rinnovata (data spostata in avanti) conta come presente: non la ricreo.
+        const exists = state.deadlines.some(d=>d.titolo===s.titolo && (d.scadenza===s.scadenza || (d.rinnovi && d.rinnovi.some(r=>r.scadenzaPrec===s.scadenza))));
         if(!exists){ state.deadlines.push(Object.assign({id:uid(), nota:''}, s)); added++; }
       });
       await saveState();
@@ -5244,14 +5287,23 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
         const dateFmt = new Date(dl.scadenza+'T00:00:00');
         const dstr = `${dateFmt.getDate()} ${MESI[dateFmt.getMonth()]} ${dateFmt.getFullYear()}`;
         let daysTxt = days<0 ? `${Math.abs(days)}gg fa` : (days===0 ? 'oggi' : `tra ${days}gg`);
+        const ultimoRin = (dl.rinnovi && dl.rinnovi.length) ? dl.rinnovi[dl.rinnovi.length-1] : null;
+        let ultimoRinTxt = '';
+        if(ultimoRin && ultimoRin.data){
+          const rd = new Date(ultimoRin.data+'T00:00:00');
+          ultimoRinTxt = `<div class="deadline-last">↻ Ultimo rinnovo: ${rd.getDate()} ${MESI[rd.getMonth()]} ${rd.getFullYear()}</div>`;
+        }
         row.innerHTML = `<div class="deadline-badge ${status}"></div>
-          <div class="deadline-mid"><div class="t1">${escapeHtml(dl.titolo)}</div><div class="t2">${CAT_LABEL[dl.categoria]||'Altro'} · ${dstr} · ${daysTxt}${dl.nota?' · '+escapeHtml(dl.nota):''}</div></div>
+          <div class="deadline-mid"><div class="t1">${escapeHtml(dl.titolo)}</div><div class="t2">${CAT_LABEL[dl.categoria]||'Altro'} · ${dstr} · ${daysTxt}${dl.nota?' · '+escapeHtml(dl.nota):''}</div>${ultimoRinTxt}<div class="deadline-actions"><button class="deadline-renew" data-id="${dl.id}">↻ Rinnova</button></div></div>
           <div class="deadline-status ${status}">${STATUS_LABEL[status]}</div>
           <button class="deadline-del" data-id="${dl.id}">✕</button>`;
         card.appendChild(row);
       });
     }
     container.appendChild(card);
+    card.querySelectorAll('.deadline-renew').forEach(btn=>{
+      btn.addEventListener('click', ()=> openRinnovoSheet(btn.dataset.id));
+    });
     card.querySelectorAll('.deadline-del').forEach(btn=>{
       btn.addEventListener('click', async ()=>{
         const dl = state.deadlines.find(d=>d.id===btn.dataset.id);
@@ -6204,6 +6256,84 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
     await saveState();
     overlayDl.classList.remove('show');
     showToast('Scadenza salvata');
+    renderMain();
+  });
+
+  // ---------- Rinnovo scadenze ----------
+  // "Rinnova" vale per ogni tipo di scadenza (revisione, assicurazione, ZTL, patente, ...).
+  // Data dell'operazione: di default oggi, modificabile. Nuova scadenza: proposta in base al periodo
+  // (si parte dalla scadenza attuale, o dalla data dell'operazione se si rinnova in ritardo), sempre modificabile.
+  const PERIODO_DEFAULT_MESI = { patente:60, assicurazione:12, revisione:12, ztl:12, inps:3, tasse:12, altro:12 };
+  const overlayRin = document.getElementById('overlayRinnovo');
+  let rinId = null, rinNuovaManuale = false;
+  function addMesiISO(iso, n){
+    const p = iso.split('-').map(Number);
+    const tot = (p[1]-1) + n;
+    const ny = p[0] + Math.floor(tot/12);
+    const nm = ((tot%12)+12)%12;
+    const ultimo = new Date(ny, nm+1, 0).getDate();
+    return `${ny}-${pad(nm+1)}-${pad(Math.min(p[2], ultimo))}`;
+  }
+  function fmtDataLunga(iso){
+    const d = new Date(iso+'T00:00:00');
+    return `${d.getDate()} ${MESI[d.getMonth()]} ${d.getFullYear()}`;
+  }
+  function rinCalcolaProposta(){
+    const dl = state.deadlines.find(x=>x.id===rinId);
+    if(!dl) return;
+    const periodo = parseInt(document.getElementById('rinPeriodo').value, 10) || 0;
+    const op = document.getElementById('rinData').value;
+    if(!periodo || !op) return;
+    const base = dl.scadenza > op ? dl.scadenza : op;
+    document.getElementById('rinNuova').value = addMesiISO(base, periodo);
+  }
+  function openRinnovoSheet(id){
+    const dl = state.deadlines.find(x=>x.id===id);
+    if(!dl) return;
+    rinId = id; rinNuovaManuale = false;
+    document.getElementById('rinTitolo').textContent = dl.titolo;
+    document.getElementById('rinSub').textContent = `${CAT_LABEL[dl.categoria]||'Altro'} · scadenza attuale: ${fmtDataLunga(dl.scadenza)}`;
+    document.getElementById('rinData').value = dateKey(new Date());
+    document.getElementById('rinPeriodo').value = String(dl.periodoMesi || PERIODO_DEFAULT_MESI[dl.categoria] || 12);
+    rinCalcolaProposta();
+    document.getElementById('annullaRinnovo').style.display = (dl.rinnovi && dl.rinnovi.length) ? 'block' : 'none';
+    overlayRin.classList.add('show');
+  }
+  document.getElementById('closeSheetRin').addEventListener('click', ()=>overlayRin.classList.remove('show'));
+  overlayRin.addEventListener('click', (e)=>{ if(e.target===overlayRin) overlayRin.classList.remove('show'); });
+  document.getElementById('rinData').addEventListener('change', ()=>{ if(!rinNuovaManuale) rinCalcolaProposta(); });
+  document.getElementById('rinPeriodo').addEventListener('change', ()=>{ rinNuovaManuale = false; rinCalcolaProposta(); });
+  document.getElementById('rinNuova').addEventListener('input', ()=>{ rinNuovaManuale = true; });
+  document.getElementById('saveRinnovo').addEventListener('click', async ()=>{
+    const dl = state.deadlines.find(x=>x.id===rinId);
+    if(!dl) return;
+    const op = document.getElementById('rinData').value;
+    const nuova = document.getElementById('rinNuova').value;
+    if(!op || !nuova){ showToast('Servono la data dell\'operazione e la nuova scadenza'); return; }
+    if(nuova <= op){ showToast('La nuova scadenza deve essere dopo la data dell\'operazione'); return; }
+    const periodo = parseInt(document.getElementById('rinPeriodo').value, 10) || 0;
+    if(!Array.isArray(dl.rinnovi)) dl.rinnovi = [];
+    dl.rinnovi.push({ data: op, scadenzaPrec: dl.scadenza, scadenzaNuova: nuova });
+    dl.scadenza = nuova;
+    if(periodo) dl.periodoMesi = periodo;
+    dl.updatedAt = new Date().toISOString();
+    await saveState();
+    overlayRin.classList.remove('show');
+    showToast('Scadenza rinnovata');
+    renderMain();
+  });
+  document.getElementById('annullaRinnovo').addEventListener('click', async ()=>{
+    const dl = state.deadlines.find(x=>x.id===rinId);
+    if(!dl || !dl.rinnovi || !dl.rinnovi.length) return;
+    overlayRin.classList.remove('show');
+    const ultimo = dl.rinnovi[dl.rinnovi.length-1];
+    const ok = await askConfirm('Annullare l\'ultimo rinnovo?', `"${dl.titolo}" tornerà alla scadenza del ${fmtDataLunga(ultimo.scadenzaPrec)}.`, 'Annulla rinnovo');
+    if(!ok) return;
+    dl.rinnovi.pop();
+    dl.scadenza = ultimo.scadenzaPrec;
+    dl.updatedAt = new Date().toISOString();
+    await saveState();
+    showToast('Rinnovo annullato');
     renderMain();
   });
 
