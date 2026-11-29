@@ -5927,6 +5927,7 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
   // Ogni corsa salvata mentre ero "occupato" riceve entry.pst = { id, nome, coda, attesaMin,
   //   corsaMin, avvicinamentoMin, inStrada }. L'attesa conta da quando mi registro in coda,
   //   NON da quando torno libero: il tempo per arrivare al posteggio è a parte (avvicinamento).
+  let pstModificaId = null;
   let pstWrap = null, pstMenuAperto = false, pstModo = 'lista', pstRaggioNuovo = 100, pstCodaBozza = 1;
   let pstPos = null, pstLocalizzando = false;
 
@@ -6108,11 +6109,18 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
       </div></div>`;
     }
     if(pstModo==='gestisci'){
-      const righe = lista.map(x=>`<div style="display:flex; gap:6px; align-items:center; padding:4px 8px;">
-          <input type="text" data-pid="${x.p.id}" value="${escapeHtml(x.p.nome)}" style="flex:1;">
-          <button class="pst-act" data-a="elimina" data-pid="${x.p.id}" style="color:var(--red); padding:10px 6px;">Elimina</button></div>`).join('');
-      return `<div class="pst-menu"><div class="pst-mh">Rinomina o elimina</div>${righe || '<div class="pst-mh" style="text-transform:none;">Nessun posteggio salvato.</div>'}
-        <div class="pst-form"><div class="riga"><button data-a="salvanomi" style="background:var(--green); border:none; color:#fff;">Fatto</button></div></div></div>`;
+      const righe = lista.filter(x=>x.p.id===pstModificaId).map(x=>`<div style="display:flex; flex-direction:column; gap:6px; padding:8px; border-top:1px solid var(--surface-3);">
+          <input type="text" data-pid="${x.p.id}" value="${escapeHtml(x.p.nome)}">
+          <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+            <label style="font-size:13px; color:var(--ink-muted);">Area
+              <select data-raggio="${x.p.id}" style="font-size:16px; padding:6px; border-radius:8px; border:1px solid var(--border); background:var(--surface-2); color:var(--ink);">
+                ${[50,100,150,200,300].map(r=>`<option value="${r}"${(x.p.raggio||100)===r?' selected':''}>${r} m</option>`).join('')}
+              </select></label>
+            <button class="pst-act" data-a="spostaqui" data-pid="${x.p.id}" style="padding:10px 6px;">Sposta qui</button>
+            <button class="pst-act" data-a="elimina" data-pid="${x.p.id}" style="color:var(--red); padding:10px 6px; margin-left:auto;">Elimina</button>
+          </div></div>`).join('');
+      return `<div class="pst-menu"><div class="pst-mh">Modifica posteggio</div><div class="subnote" style="padding:0 8px 6px; margin:0;">"Sposta qui" mette il centro del posteggio dove sei adesso. Le corse già registrate restano.</div>${righe || '<div class="pst-mh" style="text-transform:none;">Posteggio non trovato.</div>'}
+        <div class="pst-form"><div class="riga"><button data-a="lista" style="background:var(--surface); border:1px solid var(--border); color:var(--ink-muted);">Annulla</button><button data-a="salvanomi" style="background:var(--green); border:none; color:#fff;">Salva</button></div></div></div>`;
     }
     const conEuro = lista.filter(x=>x.s && x.s.euroOra!=null);
     const migliore = conEuro.length ? conEuro.reduce((a,b)=> b.s.euroOra > a.s.euroOra ? b : a) : null;
@@ -6121,9 +6129,11 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
       const dist = x.d!=null ? ` · ${pstFmtDist(x.d)}` : '';
       const sotto = x.s ? `attesa media ${x.s.attesaMedia} min · ${x.s.n} ${x.s.n===1?'corsa':'corse'}${x.s.fascia?' in questa fascia':''}` : 'ancora nessun dato';
       const eur = x.s && x.s.euroOra!=null ? `${Math.round(x.s.euroOra)} €/h` : '—';
-      return `<button class="pst-row${sel?' sel':''}" data-a="scegli" data-pid="${x.p.id}">
-        <span class="a"><b>${escapeHtml(x.p.nome)}</b><span>${dist}</span><br><span>${sotto}</span></span>
-        <span class="r${migliore && migliore.p.id===x.p.id ? ' best':''}">${eur}</span></button>`;
+      return `<div style="display:flex; align-items:center;">
+        <button class="pst-row${sel?' sel':''}" data-a="scegli" data-pid="${x.p.id}" style="flex:1; min-width:0;">
+          <span class="a"><b>${escapeHtml(x.p.nome)}</b><span>${dist}</span><br><span>${sotto}</span></span>
+          <span class="r${migliore && migliore.p.id===x.p.id ? ' best':''}">${eur}</span></button>
+        <button class="pst-act muted" data-a="gestisci" data-pid="${x.p.id}" aria-label="Modifica ${escapeHtml(x.p.nome)}" style="padding:10px 8px; flex-shrink:0;">Modifica</button></div>`;
     }).join('');
     return `<div class="pst-menu">
       <div class="pst-mh">${pstPos ? 'Posteggi più vicini' : 'Posteggi salvati'}</div>
@@ -6131,7 +6141,6 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
       <div class="pst-sep"></div>
       <button class="pst-act" data-a="nuovo">+ Salva qui un nuovo posteggio</button>
       ${L.stato==='coda' ? '<button class="pst-act muted" data-a="lascia">Lascio il posteggio senza corsa</button>' : ''}
-      ${lista.length ? '<button class="pst-act muted" data-a="gestisci">Rinomina o elimina posteggi</button>' : ''}
     </div>`;
   }
   async function pstAzione(a, el){
@@ -6161,7 +6170,7 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
     }
     if(a==='nuovo'){ pstModo = 'nuovo'; pstDisegna(); pstLocalizza(); const i = document.getElementById('pstNomeNuovo'); if(i) i.focus(); return; }
     if(a==='lista'){ pstModo = 'lista'; pstDisegna(); return; }
-    if(a==='gestisci'){ pstModo = 'gestisci'; pstDisegna(); return; }
+    if(a==='gestisci'){ pstModificaId = el.dataset.pid; pstModo = 'gestisci'; pstDisegna(); return; }
     if(a==='raggio'){
       const nome = (document.getElementById('pstNomeNuovo')||{}).value || '';
       pstRaggioNuovo = parseInt(el.dataset.r,10); pstDisegna();
@@ -6191,18 +6200,44 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
       state.posteggi = state.posteggi.filter(x=>x.id!==p.id);
       await saveState(); pstDisegna(); return;
     }
+    if(a==='spostaqui'){
+      const p = (state.posteggi||[]).find(x=>x.id===el.dataset.pid);
+      if(!p) return;
+      const ok = await askConfirm('Sposta posteggio', `Metto il centro di "${p.nome}" dove ti trovi adesso?`, 'Sposta qui');
+      if(!ok) return;
+      showToast('Prendo la posizione…');
+      pstLocalizza(async riuscito=>{
+        if(!riuscito){ showToast('Posizione non disponibile: controlla i permessi'); return; }
+        p.lat = pstPos.lat; p.lng = pstPos.lng;
+        await saveState(); showToast(`"${p.nome}" spostato qui`);
+      }, true);
+      return;
+    }
     if(a==='salvanomi'){
       pstWrap.querySelectorAll('input[data-pid]').forEach(i=>{
         const p = (state.posteggi||[]).find(x=>x.id===i.dataset.pid);
         const n = i.value.trim();
         if(p && n) p.nome = n;
       });
+      pstWrap.querySelectorAll('select[data-raggio]').forEach(sel=>{
+        const p = (state.posteggi||[]).find(x=>x.id===sel.dataset.raggio);
+        if(p) p.raggio = parseInt(sel.value,10) || 100;
+      });
       pstModo = 'lista';
       await saveState(); pstDisegna(); return;
     }
   }
   // Aggiorna i minuti della striscia ogni 30 secondi (solo se è a schermo e non sto scrivendo nel menu).
-  setInterval(()=>{ if(pstWrap && pstWrap.isConnected && document.visibilityState==='visible' && pstModo==='lista') pstDisegna(); }, 30000);
+  // Se sono libero e l'app è aperta, ricontrollo anche la posizione: entrando nell'area di un posteggio la striscia me lo propone da sola.
+  setInterval(()=>{
+    if(!(pstWrap && pstWrap.isConnected && document.visibilityState==='visible' && pstModo==='lista')) return;
+    pstDisegna();
+    if(pstLive().stato==='libero' && (!pstPos || Date.now()-pstPos.at > 25000)) pstLocalizza(ok=>{ if(ok) pstDisegna(); }, true);
+  }, 30000);
+  // Quando riapro l'app (torna in primo piano) aggiorno subito la posizione.
+  document.addEventListener('visibilitychange', ()=>{
+    if(document.visibilityState==='visible' && pstWrap && pstWrap.isConnected && pstLive().stato==='libero') pstLocalizza(ok=>{ if(ok) pstDisegna(); }, true);
+  });
 
   // ---------- Sezione "Posteggi" (menu Altro): statistiche ----------
   let pstStatPeriodo = 28, pstStatAperto = null;
