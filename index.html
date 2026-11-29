@@ -6068,10 +6068,11 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
     const v = pstVicino();
     let html = '';
     if(L.stato==='occupato'){
-      const titolo = L.registratoAt ? `Partito da ${escapeHtml(L.nome||'')}` : (L.nome ? `Per strada <small>· zona ${escapeHtml(L.nome)}</small>` : 'Presa per strada');
+      const titolo = L.registratoAt ? `${escapeHtml(L.nome||'')}` : (L.nome ? `Per strada <small>· zona ${escapeHtml(L.nome)}</small>` : 'Presa per strada');
       html = `<div class="pst-strip occ">
         <div class="pst-name" style="cursor:default;"><span class="pst-k">Occupato da ${pstMinDa(L.occupatoAt)} min</span><span class="pst-v">${titolo}</span></div>
-        <button class="pst-btn ghost" data-a="annulla">annulla</button>
+        <button class="pst-btn ghost" data-a="annulla" aria-label="Annulla: occupato premuto per sbaglio">annulla</button>
+        <button class="pst-btn" data-a="bidone" style="background:var(--surface); border:1px solid var(--red-line); color:var(--red);">Bidone</button>
       </div>`;
     } else if(L.stato==='coda'){
       html = `<div class="pst-strip coda">
@@ -6157,7 +6158,26 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
     if(a==='bmeno' || a==='bpiu'){ pstCodaBozza = Math.max(1, pstCodaBozza + (a==='bpiu'?1:-1)); pstDisegna(); return; }
     if(a==='registra'){ const v = pstVicino(); if(v) pstRegistra(v.p, pstCodaBozza); pstCodaBozza = 1; return; }
     if(a==='occupato'){ pstMenuAperto = false; pstOccupato(); return; }
-    if(a==='annulla'){ pstAnnullaOccupato(); return; }
+    if(a==='annulla'){
+      const ok = await askConfirm('Annulla occupato', L.registratoAt ? `Hai premuto occupato per sbaglio? Torni in coda a ${L.nome}. Se il cliente non si è presentato usa invece "Bidone".` : 'Hai premuto occupato per sbaglio? Torni libero.', 'Sì, annulla');
+      if(ok) pstAnnullaOccupato();
+      return;
+    }
+    if(a==='bidone'){
+      const ok = await askConfirm('Bidone', 'Il cliente non si è presentato? Lo segno come bidone sul posteggio (senza importo, non va tra le corse) e torni libero da dove sei.', 'Segna bidone');
+      if(!ok) return;
+      const rec = { id: uid(), time: nowTimeStr() };
+      chiudiCorsaPosteggio(rec);
+      if(rec.pst) rec.pst.bidone = true;
+      const key = dateKey(new Date());
+      const d = ensureDay(key);
+      (d.bidoni = d.bidoni || []).push(rec);
+      touchDay(d);
+      await saveState();
+      pstDisegna();
+      showToast('Bidone registrato: sei di nuovo libero');
+      return;
+    }
     if(a==='scegli'){ const p = (state.posteggi||[]).find(x=>x.id===el.dataset.pid); if(p) pstRegistra(p, 1); return; }
     if(a==='lascia'){
       pstMenuAperto = false;
@@ -6250,6 +6270,8 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
       const dt = new Date(k+'T00:00:00');
       if(dt.getTime() < limite) return;
       (state.days[k].entries||[]).forEach(e=>{ if(e.kind==='entrata' && e.pst) out.push({ e, dow: dt.getDay(), h: parseInt((e.time||'0').slice(0,2),10)||0 }); });
+      // I bidoni contano come corse a 0 €: il tempo perso pesa sul posteggio.
+      (state.days[k].bidoni||[]).forEach(b=>{ if(b.pst) out.push({ e: { kind:'entrata', importo:0, time:b.time, pst:b.pst }, dow: dt.getDay(), h: parseInt((b.time||'0').slice(0,2),10)||0, bidone:true }); });
     });
     return out;
   }
@@ -6260,6 +6282,7 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
     const att = v.reduce((s,x)=>s+x.e.pst.attesaMin,0);
     const cor = v.reduce((s,x)=>s+x.e.pst.corsaMin,0);
     const inc = v.reduce((s,x)=>s+x.e.importo,0);
+    const nVere = v.filter(x=>!x.bidone).length;
     const conCoda = v.filter(x=>x.e.pst.coda);
     const autoDavanti = conCoda.reduce((s,x)=>s+Math.max(0,x.e.pst.coda-1),0);
     const conArr = v.filter(x=>x.e.pst.avvicinamentoMin!=null);
@@ -6268,7 +6291,7 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
     // €/h "con spostamento": stesse corse, ma conto anche il tempo per arrivare al posteggio.
     const totConArr = conArr.reduce((s,x)=>s+x.e.pst.avvicinamentoMin+x.e.pst.attesaMin+x.e.pst.corsaMin,0);
     const incConArr = conArr.reduce((s,x)=>s+x.e.importo,0);
-    return { n:v.length, attesa:Math.round(att/v.length), corsa:Math.round(cor/v.length), incassoMedio:inc/v.length,
+    return { n:v.length, bidoni: v.filter(x=>x.bidone).length, attesa:Math.round(att/v.length), corsa:Math.round(cor/v.length), incassoMedio: nVere ? inc/nVere : 0,
       euroOra: (att+cor)>0 ? inc/((att+cor)/60) : null,
       arrivo: conArr.length ? Math.round(arr/conArr.length) : null,
       distanza: conDist.length ? conDist.reduce((s,x)=>s+x.e.pst.distanzaM,0)/conDist.length : null,
@@ -6301,13 +6324,13 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
     const avvMedio = avv.length ? Math.round(avv.reduce((s,x)=>s+x.e.pst.avvicinamentoMin,0)/avv.length) : null;
     const riep = document.createElement('div'); riep.className='card';
     riep.innerHTML = `<h2>Riepilogo</h2><div class="stat-grid">
-      <div class="stat-box"><div class="lbl">Corse dai posteggi</div><div class="val">${tot?tot.n:0}</div></div>
+      <div class="stat-box"><div class="lbl">Corse dai posteggi</div><div class="val">${tot?tot.n-tot.bidoni:0}${tot&&tot.bidoni?` <span style="font-size:13px; color:var(--red);">+${tot.bidoni} bidoni</span>`:''}</div></div>
       <div class="stat-box"><div class="lbl">Incasso all'ora</div><div class="val green">${pstEuro(tot&&tot.euroOra)}</div></div>
       <div class="stat-box"><div class="lbl">Attesa media in coda</div><div class="val">${tot?tot.attesa+' min':'—'}</div></div>
       <div class="stat-box"><div class="lbl">Tempo per arrivare</div><div class="val">${avvMedio!=null?avvMedio+' min':'—'}</div></div>
       <div class="stat-box"><div class="lbl">Corse per strada</div><div class="val">${strada.length}</div></div>
       <div class="stat-box"><div class="lbl">Incasso medio per strada</div><div class="val gold">${strada.length?fmtMoney(strada.reduce((s,x)=>s+x.e.importo,0)/strada.length)+' €':'—'}</div></div>
-    </div><div class="subnote">Incasso all'ora = importo diviso (attesa in coda + durata della corsa). Il tempo per arrivare al posteggio è contato a parte e non pesa sul posteggio.</div>`;
+    </div><div class="subnote">Incasso all'ora = importo diviso (attesa in coda + durata della corsa). I bidoni contano come corse a 0 €, così il tempo perso pesa sul posteggio. Il tempo per arrivare al posteggio è contato a parte e non pesa sul posteggio.</div>`;
     container.appendChild(riep);
 
     // Tempo a vuoto: da quando torno libero a quando vado in occupato
@@ -6358,7 +6381,7 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
       row.innerHTML = `<button data-id="${escapeHtml(id)}" style="display:flex; align-items:center; gap:10px; width:100%; border:none; background:none; padding:0; text-align:left; color:var(--ink); cursor:pointer; font-family:'Inter',sans-serif;">
           <span style="width:26px; height:26px; border-radius:50%; background:${i===0?'var(--green-soft)':'var(--surface-2)'}; color:${i===0?'var(--green)':'var(--ink-muted)'}; font-weight:700; font-size:13px; display:flex; align-items:center; justify-content:center; flex-shrink:0;">${i+1}</span>
           <span style="flex:1; min-width:0;"><b style="font-size:15px;">${escapeHtml(P.nome)}</b><br>
-            <span style="font-size:12px; color:var(--ink-muted);">${A.n} ${A.n===1?'corsa':'corse'} · attesa ${A.attesa} min · corsa ${A.corsa} min${A.minPerAuto!=null?` · ~${A.minPerAuto} min per auto davanti`:''}</span>${A.arrivo!=null?`<br><span style="font-size:12px; color:${A.arrivo>A.attesa?'var(--red)':'var(--ink-muted)'};">per arrivarci ${A.arrivo} min${A.distanza!=null?` · ${pstFmtDist(A.distanza)}`:''}${A.euroOraReale!=null?` · con spostamento ${pstEuro(A.euroOraReale)}`:''}</span>`:''}</span>
+            <span style="font-size:12px; color:var(--ink-muted);">${A.n-A.bidoni} ${A.n-A.bidoni===1?'corsa':'corse'}${A.bidoni?` · <span style="color:var(--red);">${A.bidoni} ${A.bidoni===1?'bidone':'bidoni'}</span>`:''} · attesa ${A.attesa} min · corsa ${A.corsa} min${A.minPerAuto!=null?` · ~${A.minPerAuto} min per auto davanti`:''}</span>${A.arrivo!=null?`<br><span style="font-size:12px; color:${A.arrivo>A.attesa?'var(--red)':'var(--ink-muted)'};">per arrivarci ${A.arrivo} min${A.distanza!=null?` · ${pstFmtDist(A.distanza)}`:''}${A.euroOraReale!=null?` · con spostamento ${pstEuro(A.euroOraReale)}`:''}</span>`:''}</span>
           <span style="text-align:right; flex-shrink:0;"><span style="font-family:'JetBrains Mono',monospace; font-weight:700; font-size:15px; color:${i===0?'var(--green)':'var(--ink)'};">${pstEuro(A.euroOra)}</span><br>
             <span style="font-size:11.5px; color:var(--ink-muted);">media ${fmtMoney(A.incassoMedio)} €</span></span>
         </button>`;
