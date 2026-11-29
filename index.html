@@ -712,6 +712,10 @@
     <svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/></svg>
     Scadenze
   </button>
+  <button data-tab="posteggi" id="altroPosteggiBtn" style="display:none;">
+    <svg viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>
+    Posteggi
+  </button>
   <button data-tab="riconciliazione">
     <svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/><path d="M6 15h4"/></svg>
     Riconciliazione
@@ -1984,7 +1988,7 @@
   document.getElementById('calPrevMonth').addEventListener('click', ()=>{ calMonthDate.setMonth(calMonthDate.getMonth()-1); renderCalGrid(); });
   document.getElementById('calNextMonth').addEventListener('click', ()=>{ calMonthDate.setMonth(calMonthDate.getMonth()+1); renderCalGrid(); });
 
-  const ALTRO_TABS = ['report','tasse','scadenze','riconciliazione'];
+  const ALTRO_TABS = ['report','tasse','scadenze','riconciliazione','posteggi'];
   function setActiveTabUI(tab){
     document.querySelectorAll('.bottom-tabs > button[data-tab]').forEach(b=> b.classList.toggle('active', b.dataset.tab===tab));
     document.querySelectorAll('.altro-popover button[data-tab]').forEach(b=> b.classList.toggle('active', b.dataset.tab===tab));
@@ -6159,6 +6163,111 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
   // Aggiorna i minuti della striscia ogni 30 secondi (solo se è a schermo e non sto scrivendo nel menu).
   setInterval(()=>{ if(pstWrap && pstWrap.isConnected && document.visibilityState==='visible' && pstModo==='lista') pstDisegna(); }, 30000);
 
+  // ---------- Sezione "Posteggi" (menu Altro): statistiche ----------
+  let pstStatPeriodo = 28, pstStatAperto = null;
+  const PST_FASCE = [ ['Notte',22,6], ['Mattina presto',6,10], ['Mattina',10,14], ['Pomeriggio',14,18], ['Sera',18,22] ];
+  const PST_GIORNI = ['Dom','Lun','Mar','Mer','Gio','Ven','Sab'];
+  function pstCorsePeriodo(giorni){
+    const limite = giorni ? Date.now() - giorni*86400000 : 0;
+    const out = [];
+    Object.keys(state.days||{}).forEach(k=>{
+      const dt = new Date(k+'T00:00:00');
+      if(dt.getTime() < limite) return;
+      (state.days[k].entries||[]).forEach(e=>{ if(e.kind==='entrata' && e.pst) out.push({ e, dow: dt.getDay(), h: parseInt((e.time||'0').slice(0,2),10)||0 }); });
+    });
+    return out;
+  }
+  function pstAggrega(lista){
+    // Solo corse prese dal posteggio (registrato in coda): attesa dalla registrazione a "occupato".
+    const v = lista.filter(x=> !x.e.pst.inStrada && x.e.pst.attesaMin!=null && x.e.pst.corsaMin!=null);
+    if(!v.length) return null;
+    const att = v.reduce((s,x)=>s+x.e.pst.attesaMin,0);
+    const cor = v.reduce((s,x)=>s+x.e.pst.corsaMin,0);
+    const inc = v.reduce((s,x)=>s+x.e.importo,0);
+    const conCoda = v.filter(x=>x.e.pst.coda);
+    const autoDavanti = conCoda.reduce((s,x)=>s+Math.max(0,x.e.pst.coda-1),0);
+    return { n:v.length, attesa:Math.round(att/v.length), corsa:Math.round(cor/v.length), incassoMedio:inc/v.length,
+      euroOra: (att+cor)>0 ? inc/((att+cor)/60) : null,
+      minPerAuto: autoDavanti>0 ? Math.round(conCoda.reduce((s,x)=>s+x.e.pst.attesaMin,0)/autoDavanti) : null };
+  }
+  function pstFasciaDi(h){ return PST_FASCE.findIndex(([,da,a])=> da<a ? (h>=da && h<a) : (h>=da || h<a)); }
+  function pstEuro(n){ return n==null ? '—' : `${Math.round(n)} €/h`; }
+
+  function renderPosteggiStats(container){
+    const corse = pstCorsePeriodo(pstStatPeriodo);
+
+    const filtri = document.createElement('div'); filtri.className='card';
+    filtri.innerHTML = `<h2>Periodo</h2><div style="display:flex; gap:8px; flex-wrap:wrap;">
+      ${[[28,'4 settimane'],[90,'3 mesi'],[0,'Tutto']].map(([g,l])=>`<button class="chip${pstStatPeriodo===g?' active':''}" data-g="${g}">${l}</button>`).join('')}</div>`;
+    filtri.querySelectorAll('[data-g]').forEach(b=> b.addEventListener('click', ()=>{ pstStatPeriodo = parseInt(b.dataset.g,10); renderMain(); }));
+    container.appendChild(filtri);
+
+    if(!corse.length){
+      const c = document.createElement('div'); c.className='card';
+      c.innerHTML = `<h2>Posteggi</h2><div class="empty-state">Ancora nessuna corsa registrata dai posteggi in questo periodo. Attiva la striscia in Impostazioni → Posteggi e usala per qualche turno: qui compariranno i risultati.</div>`;
+      container.appendChild(c);
+      return;
+    }
+
+    // Riepilogo generale
+    const tot = pstAggrega(corse);
+    const strada = corse.filter(x=>x.e.pst.inStrada);
+    const avv = corse.filter(x=>x.e.pst.avvicinamentoMin!=null && !x.e.pst.inStrada);
+    const avvMedio = avv.length ? Math.round(avv.reduce((s,x)=>s+x.e.pst.avvicinamentoMin,0)/avv.length) : null;
+    const riep = document.createElement('div'); riep.className='card';
+    riep.innerHTML = `<h2>Riepilogo</h2><div class="stat-grid">
+      <div class="stat-box"><div class="lbl">Corse dai posteggi</div><div class="val">${tot?tot.n:0}</div></div>
+      <div class="stat-box"><div class="lbl">Incasso all'ora</div><div class="val green">${pstEuro(tot&&tot.euroOra)}</div></div>
+      <div class="stat-box"><div class="lbl">Attesa media in coda</div><div class="val">${tot?tot.attesa+' min':'—'}</div></div>
+      <div class="stat-box"><div class="lbl">Tempo per arrivare</div><div class="val">${avvMedio!=null?avvMedio+' min':'—'}</div></div>
+      <div class="stat-box"><div class="lbl">Corse per strada</div><div class="val">${strada.length}</div></div>
+      <div class="stat-box"><div class="lbl">Incasso medio per strada</div><div class="val gold">${strada.length?fmtMoney(strada.reduce((s,x)=>s+x.e.importo,0)/strada.length)+' €':'—'}</div></div>
+    </div><div class="subnote">Incasso all'ora = importo diviso (attesa in coda + durata della corsa). Il tempo per arrivare al posteggio è contato a parte e non pesa sul posteggio.</div>`;
+    container.appendChild(riep);
+
+    // Classifica
+    const perPost = {};
+    corse.forEach(x=>{ const id = x.e.pst.id || ('nome:'+(x.e.pst.nome||'?')); (perPost[id] = perPost[id] || { nome: x.e.pst.nome || 'Senza nome', lista: [] }).lista.push(x); });
+    Object.keys(perPost).forEach(id=>{ const p = (state.posteggi||[]).find(q=>q.id===id); if(p) perPost[id].nome = p.nome; perPost[id].agg = pstAggrega(perPost[id].lista); });
+    const ordinati = Object.keys(perPost).filter(id=>perPost[id].agg).sort((a,b)=> (perPost[b].agg.euroOra||0) - (perPost[a].agg.euroOra||0));
+
+    const cl = document.createElement('div'); cl.className='card';
+    cl.innerHTML = `<h2>Classifica posteggi</h2><div class="subnote" style="margin:-6px 0 8px;">Tocca un posteggio per vedere fasce orarie e giorni.</div>`;
+    if(!ordinati.length){ cl.innerHTML += `<div class="empty-state">Nessuna corsa presa da un posteggio in questo periodo (solo per strada).</div>`; }
+    ordinati.forEach((id, i)=>{
+      const P = perPost[id], A = P.agg, aperto = pstStatAperto===id;
+      const row = document.createElement('div');
+      row.style.cssText = 'border-top:1px solid var(--surface-3); padding:10px 0;';
+      row.innerHTML = `<button data-id="${escapeHtml(id)}" style="display:flex; align-items:center; gap:10px; width:100%; border:none; background:none; padding:0; text-align:left; color:var(--ink); cursor:pointer; font-family:'Inter',sans-serif;">
+          <span style="width:26px; height:26px; border-radius:50%; background:${i===0?'var(--green-soft)':'var(--surface-2)'}; color:${i===0?'var(--green)':'var(--ink-muted)'}; font-weight:700; font-size:13px; display:flex; align-items:center; justify-content:center; flex-shrink:0;">${i+1}</span>
+          <span style="flex:1; min-width:0;"><b style="font-size:15px;">${escapeHtml(P.nome)}</b><br>
+            <span style="font-size:12px; color:var(--ink-muted);">${A.n} ${A.n===1?'corsa':'corse'} · attesa ${A.attesa} min · corsa ${A.corsa} min${A.minPerAuto!=null?` · ~${A.minPerAuto} min per auto davanti`:''}</span></span>
+          <span style="text-align:right; flex-shrink:0;"><span style="font-family:'JetBrains Mono',monospace; font-weight:700; font-size:15px; color:${i===0?'var(--green)':'var(--ink)'};">${pstEuro(A.euroOra)}</span><br>
+            <span style="font-size:11.5px; color:var(--ink-muted);">media ${fmtMoney(A.incassoMedio)} €</span></span>
+        </button>`;
+      if(aperto){
+        const det = document.createElement('div'); det.style.cssText='margin-top:10px; display:flex; flex-direction:column; gap:12px;';
+        const tabella = (titolo, gruppi)=> `<div><div style="font-size:11px; font-weight:700; color:var(--ink-faint); text-transform:uppercase; letter-spacing:0.05em; margin-bottom:4px;">${titolo}</div>
+          ${gruppi.map(([nome, l])=>{ const g = pstAggrega(l); return `<div class="kv-row"><span>${nome}</span><span style="font-family:'JetBrains Mono',monospace; font-size:12.5px; color:${g?'var(--ink)':'var(--ink-faint)'};">${g?`${g.n} · ${g.attesa}′ · ${pstEuro(g.euroOra)}`:'—'}</span></div>`; }).join('')}</div>`;
+        const fasce = PST_FASCE.map(([nome,da,a],fi)=>[`${nome} <span style="color:var(--ink-faint)">${pad(da)}–${pad(a)}</span>`, P.lista.filter(x=>pstFasciaDi(x.h)===fi)]);
+        const giorni = [1,2,3,4,5,6,0].map(d=>[PST_GIORNI[d], P.lista.filter(x=>x.dow===d)]);
+        det.innerHTML = tabella('Fasce orarie (corse · attesa · €/h)', fasce) + tabella('Giorni (corse · attesa · €/h)', giorni);
+        row.appendChild(det);
+      }
+      row.querySelector('button').addEventListener('click', ()=>{ pstStatAperto = aperto ? null : id; renderMain(); });
+      cl.appendChild(row);
+    });
+    container.appendChild(cl);
+
+    // Fasce orarie, tutti i posteggi insieme
+    const fx = document.createElement('div'); fx.className='card';
+    fx.innerHTML = `<h2>Quando conviene il posteggio</h2>` + PST_FASCE.map(([nome,da,a],fi)=>{
+      const g = pstAggrega(corse.filter(x=>pstFasciaDi(x.h)===fi));
+      return `<div class="kv-row"><span>${nome} <span style="color:var(--ink-faint)">${pad(da)}–${pad(a)}</span></span><span style="font-family:'JetBrains Mono',monospace; font-size:12.5px; color:${g?'var(--ink)':'var(--ink-faint)'};">${g?`${g.n} · attesa ${g.attesa}′ · ${pstEuro(g.euroOra)}`:'—'}</span></div>`;
+    }).join('') + `<div class="subnote">Per ogni fascia: numero di corse · attesa media in coda · incasso all'ora.</div>`;
+    container.appendChild(fx);
+  }
+
   function renderEventiCard(container, dayKey){
     const card = document.createElement('div'); card.className='card';
     const evts = (state.eventi && state.eventi[dayKey]) || [];
@@ -6240,7 +6349,8 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
     const day = getDayReadonly(dayKey);
     const isToday = isSameDay(viewDate, new Date());
 
-    document.getElementById('fabAdd').style.display = (activeTab==='tasse'||activeTab==='riepilogo'||activeTab==='corrispettivi'||activeTab==='scansioni'||activeTab==='oggi'||activeTab==='riconciliazione') ? 'none' : 'flex';
+    document.getElementById('fabAdd').style.display = (activeTab==='tasse'||activeTab==='riepilogo'||activeTab==='corrispettivi'||activeTab==='scansioni'||activeTab==='oggi'||activeTab==='riconciliazione'||activeTab==='posteggi') ? 'none' : 'flex';
+    document.getElementById('altroPosteggiBtn').style.display = state.settings.posteggiAttivi ? '' : 'none';
 
     if(activeTab==='oggi'){
       renderScadenzeAlert(main);
@@ -6258,6 +6368,7 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
     else if(activeTab==='report'){ renderReportTab(main); }
     else if(activeTab==='corrispettivi'){ renderCorrispettivi(main); }
     else if(activeTab==='scansioni'){ renderScansioni(main); }
+    else if(activeTab==='posteggi'){ if(state.settings.posteggiAttivi) renderPosteggiStats(main); else { activeTab='oggi'; setActiveTabUI('oggi'); renderMain(); return; } }
     else if(activeTab==='riconciliazione'){ if(typeof window.renderRiconciliazione==='function') window.renderRiconciliazione(main); }
   }
 
