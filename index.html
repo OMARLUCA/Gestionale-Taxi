@@ -642,6 +642,43 @@
     .rec-num-cell.delta{grid-column:1 / -1; text-align:left;}
     .rec-amt-input{width:110px;}
   }
+
+  /* ---------- Striscia posteggi (attivabile da Impostazioni) ---------- */
+  .pst-strip{background:var(--surface); border:2px solid var(--border); border-radius:14px; padding:8px 8px 8px 12px; display:flex; align-items:center; gap:8px; margin-bottom:12px; min-height:64px; box-sizing:border-box;}
+  .pst-strip.coda{border-color:var(--green);}
+  .pst-strip.occ{border-color:var(--amber); background:var(--amber-soft);}
+  .pst-strip .pst-name{flex:1; min-width:0; border:none; background:none; padding:0; text-align:left; color:var(--ink); cursor:pointer; display:flex; flex-direction:column; gap:1px; font-family:'Inter', sans-serif;}
+  .pst-strip .pst-k{font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; color:var(--ink-muted);}
+  .pst-strip.coda .pst-k{color:var(--green);}
+  .pst-strip.occ .pst-k{color:var(--amber-ink);}
+  .pst-strip .pst-v{font-family:'Oswald', sans-serif; font-weight:700; font-size:20px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  .pst-strip .pst-v small{font-size:13px; color:var(--ink-muted); font-weight:500;}
+  .pst-coda{display:flex; align-items:center; background:var(--surface-2); border:1px solid var(--border); border-radius:10px; flex-shrink:0;}
+  .pst-coda button{width:34px; height:44px; border:none; background:none; font-size:20px; color:var(--ink-muted); cursor:pointer;}
+  .pst-coda span{font-family:'JetBrains Mono', monospace; font-weight:700; font-size:19px; min-width:28px; text-align:center;}
+  .pst-btn{height:48px; padding:0 12px; border-radius:10px; border:none; font-family:'Oswald', sans-serif; font-weight:700; font-size:14px; letter-spacing:0.04em; text-transform:uppercase; cursor:pointer; flex-shrink:0;}
+  .pst-btn.occ{background:var(--amber); color:var(--ink);}
+  .pst-btn.reg{background:var(--green); color:#fff;}
+  .pst-btn.ghost{background:none; color:var(--amber-ink); font-size:12px; padding:0 6px; text-decoration:underline;}
+  .pst-menu{background:var(--surface); border:1px solid var(--border); border-radius:14px; box-shadow:0 6px 24px rgba(0,0,0,0.14); margin:-6px 0 12px; padding:6px; display:flex; flex-direction:column;}
+  .pst-menu .pst-mh{font-size:11px; font-weight:700; color:var(--ink-muted); text-transform:uppercase; letter-spacing:0.05em; padding:6px 8px 4px;}
+  .pst-menu .pst-row{display:flex; align-items:center; gap:8px; border:none; background:none; border-radius:9px; padding:10px 8px; text-align:left; color:var(--ink); font-family:'Inter', sans-serif; cursor:pointer; width:100%;}
+  .pst-menu .pst-row.sel{background:var(--green-soft);}
+  .pst-menu .pst-row .a{flex:1; min-width:0;}
+  .pst-menu .pst-row .a b{font-size:14px;}
+  .pst-menu .pst-row .a span{font-size:12px; color:var(--ink-muted);}
+  .pst-menu .pst-row .r{font-family:'JetBrains Mono', monospace; font-weight:700; font-size:14px; white-space:nowrap;}
+  .pst-menu .pst-row .r.best{color:var(--green);}
+  .pst-menu .pst-sep{height:1px; background:var(--surface-3); margin:4px 8px;}
+  .pst-menu .pst-act{border:none; background:none; padding:10px 8px; text-align:left; font-size:14px; font-weight:600; color:var(--blue); font-family:'Inter', sans-serif; cursor:pointer;}
+  .pst-menu .pst-act.muted{color:var(--ink-muted); font-weight:500;}
+  .pst-menu .pst-form{display:flex; flex-direction:column; gap:8px; padding:8px;}
+  .pst-menu input[type="text"]{width:100%; min-width:0; box-sizing:border-box; background:var(--surface-2); border:1px solid var(--border); color:var(--ink); font-family:'Inter', sans-serif; font-size:16px; padding:10px; border-radius:9px;}
+  .pst-menu .pst-raggi{display:flex; flex-wrap:wrap; gap:6px; align-items:center; font-size:13px; color:var(--ink-muted);}
+  .pst-menu .pst-raggi button{padding:7px 10px; border-radius:20px; border:1px solid var(--border); background:var(--surface); color:var(--ink-muted); font-size:13px; cursor:pointer;}
+  .pst-menu .pst-raggi button.on{border-color:var(--blue); background:var(--blue-soft); color:var(--blue); font-weight:700;}
+  .pst-menu .pst-form .riga{display:flex; gap:8px;}
+  .pst-menu .pst-form .riga button{flex:1; height:44px; border-radius:10px; font-family:'Oswald', sans-serif; font-weight:600; font-size:14px; text-transform:uppercase; cursor:pointer;}
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
@@ -994,6 +1031,15 @@
       </label>
     </div>
 
+    <div class="settings-section" id="posteggiSection">
+      <h4>Posteggi</h4>
+      <div class="subnote" style="margin-bottom:10px;">Aggiunge nella pagina Oggi una striscia per registrarti al posteggio, indicare il numero in coda e andare in occupato. Col tempo l'app impara quali posteggi rendono di più. Se è spento, la pagina Oggi resta com'è.</div>
+      <label style="display:flex; align-items:center; justify-content:space-between; gap:12px; cursor:pointer; padding:4px 0;">
+        <span style="font-size:14px;">Registra posteggi e coda<br><span class="subnote" style="font-size:11.5px;">Usa la posizione del telefono solo quando la striscia è aperta.</span></span>
+        <span class="switch"><input type="checkbox" id="setPosteggiAttivi"><span class="track"></span><span class="thumb"></span></span>
+      </label>
+    </div>
+
     <div class="settings-section" id="turnoNotturnoSection">
       <h4>Turno notturno</h4>
       <div class="subnote" style="margin-bottom:10px;">Se il turno scavalla la mezzanotte (es. inizio ore 20:00, fine ore 06:00), le ore e i km restano sempre corretti in ogni caso. Questa impostazione riguarda solo dove finiscono le singole corse/spese registrate dopo mezzanotte.</div>
@@ -1260,7 +1306,7 @@
     // Collezioni ad array con id: unisco per id, senza duplicare.
     [
       ['pagamenti','id'], ['scansioni','_id'], ['deadlines','id'],
-      ['reports','id'], ['speseRicorrenti','id'], ['corrispettiviGenerati','id'], ['invii','id']
+      ['reports','id'], ['speseRicorrenti','id'], ['corrispettiviGenerati','id'], ['invii','id'], ['posteggi','id']
     ].forEach(([key, idField])=>{
       const localArr = localSnapshot[key] || [];
       if(!target[key]) target[key] = [];
@@ -1681,6 +1727,7 @@
     addRegionaleAttiva: false,
     addRegionalePerc: 1.73,
     turnoNotturnoManuale: false,
+    posteggiAttivi: false,
     zoomAbilitato: false,
     scanAnagrafica: { nome:'', sigla:'', seriale:'', iban:'' },
     registro: { conducente:'', indirizzo:'', citta:'', vettura1:'', targa1:'', civ1:'', alim1:'', vettura2:'', targa2:'', civ2:'', alim2:'', codUtente:'', intestazione:true }
@@ -1691,7 +1738,7 @@
   };
 
   // ---------- State ----------
-  let state = { days: {}, months: {}, years: {}, deadlines: [], reports: [], scansioni: [], eventi: {}, pagamenti: [], speseRicorrenti: [], corrispettiviGenerati: [], invii: [], settings: JSON.parse(JSON.stringify(DEFAULT_SETTINGS)) };
+  let state = { days: {}, months: {}, years: {}, deadlines: [], reports: [], scansioni: [], eventi: {}, pagamenti: [], speseRicorrenti: [], corrispettiviGenerati: [], invii: [], posteggi: [], posteggioLive: null, settings: JSON.parse(JSON.stringify(DEFAULT_SETTINGS)) };
   let viewDate = new Date(); viewDate.setHours(0,0,0,0);
   let activeTab = 'oggi';
   let riepilogoMonth = new Date(); riepilogoMonth.setDate(1);
@@ -1768,6 +1815,8 @@
     state.speseRicorrenti = parsed.speseRicorrenti || [];
     state.corrispettiviGenerati = parsed.corrispettiviGenerati || [];
     state.invii = parsed.invii || [];
+    state.posteggi = parsed.posteggi || [];
+    state.posteggioLive = parsed.posteggioLive || null;
     state.updatedAt = parsed.updatedAt || null;
     state.settings = Object.assign(JSON.parse(JSON.stringify(DEFAULT_SETTINGS)), parsed.settings || {});
     state.settings.tracciato = Object.assign({}, DEFAULT_SETTINGS.tracciato, (parsed.settings && parsed.settings.tracciato) || {});
@@ -2734,7 +2783,7 @@
         swipe.innerHTML = `<div class="entry-delete-reveal" data-id="${en.id}">Elimina</div>
           <div class="entry-row-content" data-id="${en.id}">
             <div class="entry-icon ${iconCls}">${iconTxt}</div>
-            <div class="entry-mid"><div class="t1">${label}</div><div class="t2">${en.time||''} · ${METODO_LABEL[en.metodo]||'Contanti'}${en.nota?' · '+escapeHtml(en.nota):''}</div></div>
+            <div class="entry-mid"><div class="t1">${label}</div><div class="t2">${en.time||''} · ${METODO_LABEL[en.metodo]||'Contanti'}${en.pst&&en.pst.nome?' · da '+escapeHtml(en.pst.nome)+(en.pst.inStrada?' (per strada)':''):''}${en.nota?' · '+escapeHtml(en.nota):''}</div></div>
             <div class="entry-amt ${en.kind==='spesa'?'neg':'pos'}">${en.kind==='spesa'?'-':''}${fmtMoney(en.importo)} €</div>
           </div>`;
         card.appendChild(swipe);
@@ -5866,6 +5915,250 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
   }
 
   // Riquadro eventi del giorno nella tab Oggi.
+  // ---------- Posteggi: striscia nella pagina Oggi (attivabile da Impostazioni) ----------
+  // Stato in corso (sincronizzato col cloud):
+  //   state.posteggioLive = { stato:'libero'|'coda'|'occupato', liberoDa, postId, nome, coda,
+  //                           registratoAt, occupatoAt, inStrada, avvicinamentoMin }
+  // Elenco posteggi: state.posteggi = [{ id, nome, lat, lng, raggio, createdAt }]
+  // Ogni corsa salvata mentre ero "occupato" riceve entry.pst = { id, nome, coda, attesaMin,
+  //   corsaMin, avvicinamentoMin, inStrada }. L'attesa conta da quando mi registro in coda,
+  //   NON da quando torno libero: il tempo per arrivare al posteggio è a parte (avvicinamento).
+  let pstWrap = null, pstMenuAperto = false, pstModo = 'lista', pstRaggioNuovo = 100, pstCodaBozza = 1;
+  let pstPos = null, pstLocalizzando = false;
+
+  function pstLive(){
+    const L = state.posteggioLive;
+    if(!L || !L.stato) return { stato:'libero', liberoDa:null };
+    // Uno stato rimasto aperto da un turno vecchio (più di 8 ore) lo considero chiuso.
+    const rif = L.stato==='occupato' ? L.occupatoAt : (L.stato==='coda' ? L.registratoAt : null);
+    if(rif && Date.now() - new Date(rif).getTime() > 8*3600000) return { stato:'libero', liberoDa:null };
+    return L;
+  }
+  function pstMinDa(iso){ return iso ? Math.max(0, Math.round((Date.now() - new Date(iso).getTime())/60000)) : null; }
+  function pstDistanza(a, b){
+    const R = 6371000, rad = x => x*Math.PI/180;
+    const dLat = rad(b.lat-a.lat), dLng = rad(b.lng-a.lng);
+    const h = Math.sin(dLat/2)**2 + Math.cos(rad(a.lat))*Math.cos(rad(b.lat))*Math.sin(dLng/2)**2;
+    return 2*R*Math.asin(Math.sqrt(h));
+  }
+  function pstFmtDist(m){ return m < 1000 ? `${Math.round(m/10)*10} m` : `${(m/1000).toLocaleString('it-IT',{maximumFractionDigits:1})} km`; }
+  function pstVicino(){
+    // Posteggio più vicino e se ci sono dentro (entro il suo raggio).
+    if(!pstPos || !(state.posteggi||[]).length) return null;
+    let best = null;
+    state.posteggi.forEach(p=>{ const d = pstDistanza(pstPos, p); if(!best || d < best.d) best = { p, d }; });
+    return best ? { p: best.p, d: best.d, dentro: best.d <= (best.p.raggio||100) } : null;
+  }
+  function pstLocalizza(fatto){
+    if(!navigator.geolocation){ if(fatto) fatto(false); return; }
+    if(pstLocalizzando) return;
+    pstLocalizzando = true;
+    navigator.geolocation.getCurrentPosition(pos=>{
+      pstLocalizzando = false;
+      pstPos = { lat: pos.coords.latitude, lng: pos.coords.longitude, acc: pos.coords.accuracy, at: Date.now() };
+      if(fatto) fatto(true);
+    }, ()=>{ pstLocalizzando = false; if(fatto) fatto(false); }, { enableHighAccuracy:true, timeout:10000, maximumAge:30000 });
+  }
+  function pstStats(id){
+    // Ultime 4 settimane. Se ci sono almeno 3 corse nella stessa fascia oraria (±2 ore da adesso), uso solo quelle.
+    const limite = Date.now() - 28*86400000, oraAdesso = new Date().getHours();
+    const tutte = [];
+    Object.keys(state.days||{}).forEach(k=>{
+      const t = new Date(k+'T00:00:00').getTime();
+      if(t < limite) return;
+      (state.days[k].entries||[]).forEach(e=>{
+        if(e.kind==='entrata' && e.pst && e.pst.id===id && !e.pst.inStrada && e.pst.attesaMin!=null && e.pst.corsaMin!=null) tutte.push(e);
+      });
+    });
+    if(!tutte.length) return null;
+    const inFascia = tutte.filter(e=>{ const h = parseInt((e.time||'0').slice(0,2),10); const diff = Math.abs(h-oraAdesso); return Math.min(diff, 24-diff) <= 2; });
+    const campione = inFascia.length >= 3 ? inFascia : tutte;
+    const attesa = campione.reduce((s,e)=>s+e.pst.attesaMin,0);
+    const minuti = campione.reduce((s,e)=>s+e.pst.attesaMin+e.pst.corsaMin,0);
+    const incasso = campione.reduce((s,e)=>s+e.importo,0);
+    return { n: campione.length, fascia: campione===inFascia, attesaMedia: Math.round(attesa/campione.length), euroOra: minuti>0 ? incasso/(minuti/60) : null };
+  }
+  async function pstSalvaLive(L){ state.posteggioLive = L; await saveState(); pstDisegna(); }
+  function pstRegistra(p, coda){
+    const L = pstLive();
+    pstMenuAperto = false;
+    pstSalvaLive({ stato:'coda', postId:p.id, nome:p.nome, coda: Math.max(1, coda||1),
+      registratoAt: new Date().toISOString(), liberoDa: L.liberoDa||null,
+      avvicinamentoMin: L.liberoDa ? pstMinDa(L.liberoDa) : null });
+  }
+  function pstOccupato(){
+    const L = pstLive();
+    if(L.stato==='coda'){
+      pstSalvaLive(Object.assign({}, L, { stato:'occupato', occupatoAt: new Date().toISOString(), inStrada:false }));
+      return;
+    }
+    // Corsa presa per strada (non registrato in coda): la lego al posteggio più vicino, se ce n'è uno entro 2 km.
+    const fai = ()=>{
+      const v = pstVicino();
+      const vicino = v && v.d <= 2000 ? v.p : null;
+      const dentro = v && v.dentro;
+      pstSalvaLive({ stato:'occupato', occupatoAt: new Date().toISOString(), liberoDa: L.liberoDa||null,
+        postId: vicino ? vicino.id : null, nome: vicino ? vicino.nome : null, coda: null, registratoAt: null,
+        inStrada: !dentro, avvicinamentoMin: L.liberoDa ? pstMinDa(L.liberoDa) : null });
+    };
+    if(pstPos && Date.now()-pstPos.at < 60000) fai(); else pstLocalizza(fai);
+  }
+  function pstAnnullaOccupato(){
+    const L = pstLive();
+    if(L.registratoAt) pstSalvaLive(Object.assign({}, L, { stato:'coda', occupatoAt:null }));
+    else pstSalvaLive({ stato:'libero', liberoDa: L.liberoDa||null });
+  }
+  // Chiamata quando salvo una NUOVA corsa: se ero occupato la collego al posteggio; in ogni caso torno libero.
+  function chiudiCorsaPosteggio(entry){
+    const L = pstLive();
+    const ora = new Date().toISOString();
+    if(L.stato==='occupato'){
+      entry.pst = {
+        id: L.postId||null, nome: L.nome||null, coda: L.coda||null,
+        attesaMin: L.registratoAt ? Math.max(0, Math.round((new Date(L.occupatoAt) - new Date(L.registratoAt))/60000)) : null,
+        corsaMin: pstMinDa(L.occupatoAt),
+        avvicinamentoMin: L.avvicinamentoMin!=null ? L.avvicinamentoMin : null,
+        inStrada: !!L.inStrada
+      };
+    }
+    state.posteggioLive = { stato:'libero', liberoDa: ora };
+  }
+
+  function renderPosteggiStrip(container){
+    pstWrap = document.createElement('div');
+    container.appendChild(pstWrap);
+    pstDisegna();
+    const L = pstLive();
+    if(L.stato!=='occupato' && (!pstPos || Date.now()-pstPos.at > 60000)) pstLocalizza(ok=>{ if(ok) pstDisegna(); });
+  }
+  function pstDisegna(){
+    if(!pstWrap || !pstWrap.isConnected) return;
+    const L = pstLive();
+    const v = pstVicino();
+    let html = '';
+    if(L.stato==='occupato'){
+      const titolo = L.registratoAt ? `Partito da ${escapeHtml(L.nome||'')}` : (L.nome ? `Per strada <small>· zona ${escapeHtml(L.nome)}</small>` : 'Presa per strada');
+      html = `<div class="pst-strip occ">
+        <div class="pst-name" style="cursor:default;"><span class="pst-k">Occupato da ${pstMinDa(L.occupatoAt)} min</span><span class="pst-v">${titolo}</span></div>
+        <button class="pst-btn ghost" data-a="annulla">annulla</button>
+      </div>`;
+    } else if(L.stato==='coda'){
+      html = `<div class="pst-strip coda">
+        <button class="pst-name" data-a="menu" aria-label="Apri menu posteggi"><span class="pst-k">In coda da ${pstMinDa(L.registratoAt)} min</span><span class="pst-v">${escapeHtml(L.nome||'')} <small>${pstMenuAperto?'▴':'▾'}</small></span></button>
+        <div class="pst-coda"><button data-a="meno" aria-label="Avanzo in coda">−</button><span>${L.coda||1}°</span><button data-a="piu" aria-label="Indietro in coda">+</button></div>
+        <button class="pst-btn occ" data-a="occupato">Occupato</button>
+      </div>`;
+    } else if(v && v.dentro){
+      html = `<div class="pst-strip">
+        <button class="pst-name" data-a="menu" aria-label="Apri menu posteggi"><span class="pst-k">Sei qui · libero</span><span class="pst-v">${escapeHtml(v.p.nome)} <small>${pstMenuAperto?'▴':'▾'}</small></span></button>
+        <div class="pst-coda"><button data-a="bmeno" aria-label="Meno">−</button><span>${pstCodaBozza}°</span><button data-a="bpiu" aria-label="Più">+</button></div>
+        <button class="pst-btn reg" data-a="registra">Registra</button>
+      </div>`;
+    } else {
+      const da = L.liberoDa ? ` da ${pstMinDa(L.liberoDa)} min` : '';
+      html = `<div class="pst-strip">
+        <button class="pst-name" data-a="menu" aria-label="Apri menu posteggi"><span class="pst-k">Libero${da}</span><span class="pst-v">Scegli posteggio <small>${pstMenuAperto?'▴':'▾'}</small></span></button>
+        <button class="pst-btn occ" data-a="occupato">Occupato</button>
+      </div>`;
+    }
+    if(pstMenuAperto && L.stato!=='occupato') html += pstMenuHtml(L, v);
+    pstWrap.innerHTML = html;
+    pstWrap.querySelectorAll('[data-a]').forEach(b=> b.addEventListener('click', ()=> pstAzione(b.dataset.a, b)));
+  }
+  function pstMenuHtml(L, v){
+    const lista = (state.posteggi||[]).map(p=>({ p, d: pstPos ? pstDistanza(pstPos, p) : null, s: pstStats(p.id) }));
+    lista.sort((a,b)=> (a.d==null||b.d==null) ? a.p.nome.localeCompare(b.p.nome) : a.d-b.d);
+    if(pstModo==='nuovo'){
+      return `<div class="pst-menu"><div class="pst-form">
+        <div class="pst-mh" style="padding:0;">Salva qui un nuovo posteggio</div>
+        <input type="text" id="pstNomeNuovo" placeholder="Nome (come lo chiama la tua radio)" autocomplete="off">
+        <div class="pst-raggi">Area: ${[50,100,150,200].map(r=>`<button data-a="raggio" data-r="${r}" class="${r===pstRaggioNuovo?'on':''}">${r} m</button>`).join('')}</div>
+        <div class="riga"><button data-a="lista" style="background:var(--surface); border:1px solid var(--border); color:var(--ink-muted);">Annulla</button>
+        <button data-a="salvanuovo" style="background:var(--blue); border:none; color:#fff;">Salva e registrati</button></div>
+      </div></div>`;
+    }
+    if(pstModo==='gestisci'){
+      const righe = lista.map(x=>`<div style="display:flex; gap:6px; align-items:center; padding:4px 8px;">
+          <input type="text" data-pid="${x.p.id}" value="${escapeHtml(x.p.nome)}" style="flex:1;">
+          <button class="pst-act" data-a="elimina" data-pid="${x.p.id}" style="color:var(--red); padding:10px 6px;">Elimina</button></div>`).join('');
+      return `<div class="pst-menu"><div class="pst-mh">Rinomina o elimina</div>${righe || '<div class="pst-mh" style="text-transform:none;">Nessun posteggio salvato.</div>'}
+        <div class="pst-form"><div class="riga"><button data-a="salvanomi" style="background:var(--green); border:none; color:#fff;">Fatto</button></div></div></div>`;
+    }
+    const conEuro = lista.filter(x=>x.s && x.s.euroOra!=null);
+    const migliore = conEuro.length ? conEuro.reduce((a,b)=> b.s.euroOra > a.s.euroOra ? b : a) : null;
+    const righe = lista.map(x=>{
+      const sel = L.stato==='coda' && L.postId===x.p.id;
+      const dist = x.d!=null ? ` · ${pstFmtDist(x.d)}` : '';
+      const sotto = x.s ? `attesa media ${x.s.attesaMedia} min · ${x.s.n} ${x.s.n===1?'corsa':'corse'}${x.s.fascia?' in questa fascia':''}` : 'ancora nessun dato';
+      const eur = x.s && x.s.euroOra!=null ? `${Math.round(x.s.euroOra)} €/h` : '—';
+      return `<button class="pst-row${sel?' sel':''}" data-a="scegli" data-pid="${x.p.id}">
+        <span class="a"><b>${escapeHtml(x.p.nome)}</b><span>${dist}</span><br><span>${sotto}</span></span>
+        <span class="r${migliore && migliore.p.id===x.p.id ? ' best':''}">${eur}</span></button>`;
+    }).join('');
+    return `<div class="pst-menu">
+      <div class="pst-mh">${pstPos ? 'Posteggi più vicini' : 'Posteggi salvati'}</div>
+      ${righe || '<div class="pst-mh" style="text-transform:none; font-weight:500;">Nessun posteggio salvato. Fermati al posteggio e salvalo da qui.</div>'}
+      <div class="pst-sep"></div>
+      <button class="pst-act" data-a="nuovo">+ Salva qui un nuovo posteggio</button>
+      ${L.stato==='coda' ? '<button class="pst-act muted" data-a="lascia">Lascio il posteggio senza corsa</button>' : ''}
+      ${lista.length ? '<button class="pst-act muted" data-a="gestisci">Rinomina o elimina posteggi</button>' : ''}
+    </div>`;
+  }
+  async function pstAzione(a, el){
+    const L = pstLive();
+    if(a==='menu'){ pstMenuAperto = !pstMenuAperto; pstModo = 'lista'; pstDisegna(); if(pstMenuAperto) pstLocalizza(ok=>{ if(ok) pstDisegna(); }); return; }
+    if(a==='meno' || a==='piu'){ const c = Math.max(1, (L.coda||1) + (a==='piu'?1:-1)); await pstSalvaLive(Object.assign({}, L, { coda:c })); return; }
+    if(a==='bmeno' || a==='bpiu'){ pstCodaBozza = Math.max(1, pstCodaBozza + (a==='bpiu'?1:-1)); pstDisegna(); return; }
+    if(a==='registra'){ const v = pstVicino(); if(v) pstRegistra(v.p, pstCodaBozza); pstCodaBozza = 1; return; }
+    if(a==='occupato'){ pstMenuAperto = false; pstOccupato(); return; }
+    if(a==='annulla'){ pstAnnullaOccupato(); return; }
+    if(a==='scegli'){ const p = (state.posteggi||[]).find(x=>x.id===el.dataset.pid); if(p) pstRegistra(p, 1); return; }
+    if(a==='lascia'){ pstMenuAperto = false; await pstSalvaLive({ stato:'libero', liberoDa: new Date().toISOString() }); return; }
+    if(a==='nuovo'){ pstModo = 'nuovo'; pstDisegna(); pstLocalizza(); const i = document.getElementById('pstNomeNuovo'); if(i) i.focus(); return; }
+    if(a==='lista'){ pstModo = 'lista'; pstDisegna(); return; }
+    if(a==='gestisci'){ pstModo = 'gestisci'; pstDisegna(); return; }
+    if(a==='raggio'){
+      const nome = (document.getElementById('pstNomeNuovo')||{}).value || '';
+      pstRaggioNuovo = parseInt(el.dataset.r,10); pstDisegna();
+      const i = document.getElementById('pstNomeNuovo'); if(i) i.value = nome;
+      return;
+    }
+    if(a==='salvanuovo'){
+      const nome = ((document.getElementById('pstNomeNuovo')||{}).value || '').trim();
+      if(!nome){ showToast('Scrivi il nome del posteggio'); return; }
+      showToast('Prendo la posizione…');
+      pstLocalizza(ok=>{
+        if(!ok){ showToast('Posizione non disponibile: controlla i permessi'); return; }
+        const p = { id: uid(), nome, lat: pstPos.lat, lng: pstPos.lng, raggio: pstRaggioNuovo, createdAt: Date.now() };
+        state.posteggi = state.posteggi || [];
+        state.posteggi.push(p);
+        pstModo = 'lista';
+        pstRegistra(p, 1);
+        showToast(`Posteggio "${nome}" salvato`);
+      });
+      return;
+    }
+    if(a==='elimina'){
+      const p = (state.posteggi||[]).find(x=>x.id===el.dataset.pid);
+      if(!p) return;
+      const ok = await askConfirm('Elimina posteggio', `Elimino "${p.nome}"? Le corse già registrate restano.`, 'Elimina');
+      if(!ok) return;
+      state.posteggi = state.posteggi.filter(x=>x.id!==p.id);
+      await saveState(); pstDisegna(); return;
+    }
+    if(a==='salvanomi'){
+      pstWrap.querySelectorAll('input[data-pid]').forEach(i=>{
+        const p = (state.posteggi||[]).find(x=>x.id===i.dataset.pid);
+        const n = i.value.trim();
+        if(p && n) p.nome = n;
+      });
+      pstModo = 'lista';
+      await saveState(); pstDisegna(); return;
+    }
+  }
+  // Aggiorna i minuti della striscia ogni 30 secondi (solo se è a schermo e non sto scrivendo nel menu).
+  setInterval(()=>{ if(pstWrap && pstWrap.isConnected && document.visibilityState==='visible' && pstModo==='lista') pstDisegna(); }, 30000);
+
   function renderEventiCard(container, dayKey){
     const card = document.createElement('div'); card.className='card';
     const evts = (state.eventi && state.eventi[dayKey]) || [];
@@ -5952,6 +6245,7 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
     if(activeTab==='oggi'){
       renderScadenzeAlert(main);
       renderShiftCapsule(main, dayKey, day, isToday);
+      if(state.settings.posteggiAttivi && isToday) renderPosteggiStrip(main);
       renderEventiCard(main, dayKey);
       renderQuickAddRow(main, dayKey);
       renderEntriesCard(main, dayKey, day, false);
@@ -6201,6 +6495,7 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
       const sourceDay = dateChanged ? ensureDay(oldDayKey) : d;
       const prevEntry = sourceDay.entries.find(e=>e.id===editingEntryId);
       if(prevEntry) prevLinkedScanId = prevEntry.linkedScanId || null;
+      if(prevEntry && prevEntry.pst) payload.pst = prevEntry.pst;
       if(!dateChanged){
         const idx = d.entries.findIndex(e=>e.id===editingEntryId);
         if(idx>=0){
@@ -6217,6 +6512,8 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
     } else {
       d.entries.push(Object.assign({id: uid()}, payload));
       savedEntryRef = d.entries[d.entries.length-1];
+      // Posteggi: se ero "occupato", questa corsa chiude la corsa in corso e torno libero da solo.
+      if(formKind==='entrata' && state.settings.posteggiAttivi) chiudiCorsaPosteggio(savedEntryRef);
     }
     // Collego/aggiorno/scollego la scansione gemella in base al metodo di pagamento.
     if(savedEntryRef) syncCorseToScan(targetDateStr, savedEntryRef);
@@ -6725,6 +7022,7 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
     document.getElementById('setAddRegPerc').value = state.settings.addRegionalePerc;
     document.getElementById('setCamerale').value = state.settings.dirittoCamerale;
     document.getElementById('setTurnoNotturno').checked = state.settings.turnoNotturnoManuale;
+    document.getElementById('setPosteggiAttivi').checked = !!state.settings.posteggiAttivi;
     document.getElementById('setZoomAbilitato').checked = !!state.settings.zoomAbilitato;
     document.getElementById('setScanNome').value = state.settings.scanAnagrafica.nome;
     document.getElementById('setScanSigla').value = state.settings.scanAnagrafica.sigla;
@@ -7013,6 +7311,7 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
     state.settings.addRegionalePerc = parseFloat(document.getElementById('setAddRegPerc').value) || 0;
     state.settings.dirittoCamerale = parseFloat(document.getElementById('setCamerale').value) || 0;
     state.settings.turnoNotturnoManuale = document.getElementById('setTurnoNotturno').checked;
+    state.settings.posteggiAttivi = document.getElementById('setPosteggiAttivi').checked;
     state.settings.zoomAbilitato = document.getElementById('setZoomAbilitato').checked;
     state.settings.scanAnagrafica = {
       nome: document.getElementById('setScanNome').value.trim(),
