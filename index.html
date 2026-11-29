@@ -1375,6 +1375,9 @@
         const localSnapshot = JSON.parse(JSON.stringify(state));
         applyLoadedState(remote);
         mergeCollezioniAdditive(localSnapshot, state);
+        state.posteggiEliminati = Array.from(new Set([...(state.posteggiEliminati||[]), ...(localSnapshot.posteggiEliminati||[])]));
+        await pstRecuperaRiserva();
+        pstTogliEliminati();
         if(generaSpeseRicorrenti()) state.updatedAt = new Date().toISOString();
         await window.storage.set(storageKey(), JSON.stringify(state), false);
         if(typeof renderMain==='function') renderMain();
@@ -1821,6 +1824,7 @@
     state.invii = parsed.invii || [];
     state.posteggi = parsed.posteggi || [];
     state.posteggioLive = parsed.posteggioLive || null;
+    state.posteggiEliminati = parsed.posteggiEliminati || [];
     state.updatedAt = parsed.updatedAt || null;
     state.settings = Object.assign(JSON.parse(JSON.stringify(DEFAULT_SETTINGS)), parsed.settings || {});
     state.settings.tracciato = Object.assign({}, DEFAULT_SETTINGS.tracciato, (parsed.settings && parsed.settings.tracciato) || {});
@@ -1886,13 +1890,42 @@
         applyLoadedState(JSON.parse(res.value));
       }
     }catch(e){ /* no data yet */ }
+    await pstRecuperaRiserva();
     if(generaSpeseRicorrenti()) await saveState();
   }
   async function saveState(){
     state.updatedAt = new Date().toISOString();
     try{ await window.storage.set(storageKey(), JSON.stringify(state), false); }
     catch(e){ showToast('Errore di salvataggio'); console.error(e); }
+    pstSalvaRiserva();
     scheduleCloudPush();
+  }
+  // Copia di riserva dei posteggi in una chiave a parte. Una versione vecchia dell'app (rimasta nella
+  // cache del telefono) non conosce i posteggi e, salvando, li toglierebbe sia qui sia dal cloud:
+  // questa copia non la tocca, e all'avvio li rimetto a posto.
+  async function pstSalvaRiserva(){
+    if(!(state.posteggi||[]).length && !(state.posteggiEliminati||[]).length) return;
+    try{ await window.storage.set(storageKey()+'_posteggi', JSON.stringify({ posteggi: state.posteggi||[], eliminati: state.posteggiEliminati||[] }), false); }catch(_){}
+  }
+  async function pstRecuperaRiserva(){
+    let r = null;
+    try{ const res = await window.storage.get(storageKey()+'_posteggi', false); if(res && res.value) r = JSON.parse(res.value); }catch(_){}
+    if(!r) return;
+    state.posteggi = state.posteggi || [];
+    state.posteggiEliminati = Array.from(new Set([...(state.posteggiEliminati||[]), ...(r.eliminati||[])]));
+    const ids = new Set(state.posteggi.map(p=>p.id));
+    let recuperati = 0;
+    (r.posteggi||[]).forEach(p=>{ if(p && !ids.has(p.id)){ state.posteggi.push(p); ids.add(p.id); recuperati++; } });
+    pstTogliEliminati();
+    if(recuperati){
+      state.updatedAt = new Date().toISOString();
+      try{ await window.storage.set(storageKey(), JSON.stringify(state), false); }catch(_){}
+      scheduleCloudPush();
+    }
+  }
+  function pstTogliEliminati(){
+    const via = new Set(state.posteggiEliminati||[]);
+    if(via.size) state.posteggi = (state.posteggi||[]).filter(p=>!via.has(p.id));
   }
   function showToast(msg){
     const t = document.getElementById('toast');
@@ -6218,6 +6251,7 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
       const ok = await askConfirm('Elimina posteggio', `Elimino "${p.nome}"? Le corse già registrate restano.`, 'Elimina');
       if(!ok) return;
       state.posteggi = state.posteggi.filter(x=>x.id!==p.id);
+      (state.posteggiEliminati = state.posteggiEliminati || []).push(p.id);
       await saveState(); pstDisegna(); return;
     }
     if(a==='spostaqui'){
