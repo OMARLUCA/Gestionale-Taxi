@@ -2405,6 +2405,8 @@
     day.pausedMinutes = (day.pausedMinutes||0) + elapsed;
     day.pauseStart = null;
     touchDay(day);
+    // Posteggi: dopo la pausa il tempo a vuoto riparte da adesso.
+    if(state.settings.posteggiAttivi && pstLive().stato==='libero') state.posteggioLive = { stato:'libero', liberoDa: new Date().toISOString() };
     showToast('Turno ripreso');
     await saveState(); renderMain();
   }
@@ -6177,7 +6179,9 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
     }, true);
   }
 
-  function renderPosteggiStrip(container){
+  let pstGiorno = null;
+  function renderPosteggiStrip(container, day){
+    pstGiorno = day || null;
     pstWrap = document.createElement('div');
     container.appendChild(pstWrap);
     pstDisegna();
@@ -6209,7 +6213,15 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
         <button class="pst-btn reg" data-a="registra">Registra</button>
       </div>`;
     } else {
-      const da = L.liberoDa ? ` · a vuoto da ${pstMinDa(L.liberoDa)} min` : '';
+      // Il tempo a vuoto si conta solo con il turno in corso (non in pausa, non a turno chiuso).
+      const turno = pstGiorno && pstGiorno.shiftStart && !pstGiorno.shiftEnd;
+      const inPausa = turno && pstGiorno.pauseStart;
+      if(!turno && L.liberoDa){
+        // Conteggio rimasto acceso da un turno già chiuso: lo spengo.
+        state.posteggioLive = { stato:'libero', liberoDa:null };
+        saveState();
+      }
+      const da = !turno ? ' · turno chiuso' : (inPausa ? ' · turno in pausa' : (L.liberoDa ? ` · a vuoto da ${pstMinDa(L.liberoDa)} min` : ''));
       html = `<div class="pst-strip">
         <button class="pst-name" data-a="menu" aria-label="Apri menu posteggi"><span class="pst-k">Libero${da}</span><span class="pst-v">Scegli posteggio <small>${pstMenuAperto?'▴':'▾'}</small></span></button>
         <button class="pst-btn occ" data-a="occupato">Occupato</button>
@@ -6641,7 +6653,7 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
     if(activeTab==='oggi'){
       renderScadenzeAlert(main);
       renderShiftCapsule(main, dayKey, day, isToday);
-      if(state.settings.posteggiAttivi && isToday) renderPosteggiStrip(main);
+      if(state.settings.posteggiAttivi && isToday) renderPosteggiStrip(main, day);
       renderEventiCard(main, dayKey);
       renderQuickAddRow(main, dayKey);
       renderEntriesCard(main, dayKey, day, false);
