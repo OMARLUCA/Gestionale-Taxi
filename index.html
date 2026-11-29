@@ -5953,15 +5953,17 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
     state.posteggi.forEach(p=>{ const d = pstDistanza(pstPos, p); if(!best || d < best.d) best = { p, d }; });
     return best ? { p: best.p, d: best.d, dentro: best.d <= (best.p.raggio||100) } : null;
   }
-  function pstLocalizza(fatto){
+  let pstAttese = [];
+  function pstLocalizza(fatto, fresco){
     if(!navigator.geolocation){ if(fatto) fatto(false); return; }
-    if(pstLocalizzando) return;
+    if(fatto) pstAttese.push(fatto);
+    if(pstLocalizzando) return; // una richiesta è già in corso: chi aspetta riceve lo stesso risultato
     pstLocalizzando = true;
+    const fine = ok=>{ pstLocalizzando = false; const cb = pstAttese; pstAttese = []; cb.forEach(f=>{ try{ f(ok); }catch(e){ console.error(e); } }); };
     navigator.geolocation.getCurrentPosition(pos=>{
-      pstLocalizzando = false;
       pstPos = { lat: pos.coords.latitude, lng: pos.coords.longitude, acc: pos.coords.accuracy, at: Date.now() };
-      if(fatto) fatto(true);
-    }, ()=>{ pstLocalizzando = false; if(fatto) fatto(false); }, { enableHighAccuracy:true, timeout:10000, maximumAge:30000 });
+      fine(true);
+    }, ()=> fine(false), { enableHighAccuracy:true, timeout:10000, maximumAge: fresco ? 0 : 15000 });
   }
   function pstStats(id){
     // Ultime 4 settimane. Se ci sono almeno 3 corse nella stessa fascia oraria (±2 ore da adesso), uso solo quelle.
@@ -5983,12 +5985,20 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
     return { n: campione.length, fascia: campione===inFascia, attesaMedia: Math.round(attesa/campione.length), euroOra: minuti>0 ? incasso/(minuti/60) : null };
   }
   async function pstSalvaLive(L){ state.posteggioLive = L; await saveState(); pstDisegna(); }
+  // Campi del "giro a vuoto" che passano da uno stato all'altro finché non prendo una corsa.
+  function pstGiro(L){
+    return { liberoDa: L.liberoDa||null, liberoPos: L.liberoPos||null, spostDa: L.spostDa||L.liberoDa||null,
+      spostPos: L.spostPos||L.liberoPos||null, cambi: L.cambi||0, attesaPersaMin: L.attesaPersaMin||0, distTotM: L.distTotM||0 };
+  }
   function pstRegistra(p, coda){
     const L = pstLive();
     pstMenuAperto = false;
-    pstSalvaLive({ stato:'coda', postId:p.id, nome:p.nome, coda: Math.max(1, coda||1),
-      registratoAt: new Date().toISOString(), liberoDa: L.liberoDa||null,
-      avvicinamentoMin: L.liberoDa ? pstMinDa(L.liberoDa) : null });
+    const g = pstGiro(L);
+    const tratto = g.spostPos ? Math.round(pstDistanza(g.spostPos, p)) : null;
+    pstSalvaLive(Object.assign(g, { stato:'coda', postId:p.id, nome:p.nome, coda: Math.max(1, coda||1), codaIniziale: Math.max(1, coda||1),
+      registratoAt: new Date().toISOString(),
+      avvicinamentoMin: g.spostDa ? pstMinDa(g.spostDa) : null,
+      distanzaM: tratto, distTotM: g.distTotM + (tratto||0) }));
   }
   function pstOccupato(){
     const L = pstLive();
@@ -6001,16 +6011,20 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
       const v = pstVicino();
       const vicino = v && v.d <= 2000 ? v.p : null;
       const dentro = v && v.dentro;
-      pstSalvaLive({ stato:'occupato', occupatoAt: new Date().toISOString(), liberoDa: L.liberoDa||null,
+      const g = pstGiro(L);
+      const tratto = (g.spostPos && pstPos) ? Math.round(pstDistanza(g.spostPos, pstPos)) : null;
+      g.distTotM += (tratto||0);
+      pstSalvaLive(Object.assign(g, { stato:'occupato', occupatoAt: new Date().toISOString(),
         postId: vicino ? vicino.id : null, nome: vicino ? vicino.nome : null, coda: null, registratoAt: null,
-        inStrada: !dentro, avvicinamentoMin: L.liberoDa ? pstMinDa(L.liberoDa) : null });
+        inStrada: !dentro, avvicinamentoMin: g.spostDa ? pstMinDa(g.spostDa) : null,
+        distanzaM: tratto }));
     };
     if(pstPos && Date.now()-pstPos.at < 60000) fai(); else pstLocalizza(fai);
   }
   function pstAnnullaOccupato(){
     const L = pstLive();
     if(L.registratoAt) pstSalvaLive(Object.assign({}, L, { stato:'coda', occupatoAt:null }));
-    else pstSalvaLive({ stato:'libero', liberoDa: L.liberoDa||null });
+    else pstSalvaLive(Object.assign(pstGiro(L), { stato:'libero' }));
   }
   // Chiamata quando salvo una NUOVA corsa: se ero occupato la collego al posteggio; in ogni caso torno libero.
   function chiudiCorsaPosteggio(entry){
@@ -6018,14 +6032,26 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
     const ora = new Date().toISOString();
     if(L.stato==='occupato'){
       entry.pst = {
-        id: L.postId||null, nome: L.nome||null, coda: L.coda||null,
+        id: L.postId||null, nome: L.nome||null, coda: L.codaIniziale||L.coda||null,
         attesaMin: L.registratoAt ? Math.max(0, Math.round((new Date(L.occupatoAt) - new Date(L.registratoAt))/60000)) : null,
         corsaMin: pstMinDa(L.occupatoAt),
         avvicinamentoMin: L.avvicinamentoMin!=null ? L.avvicinamentoMin : null,
+        distanzaM: L.distanzaM!=null ? L.distanzaM : null,
+        distTotM: L.liberoPos ? (L.distTotM||0) : null,
+        vuotoMin: L.liberoDa ? Math.max(0, Math.round((new Date(L.occupatoAt) - new Date(L.liberoDa))/60000)) : null,
+        cambi: L.cambi||0, attesaPersaMin: L.attesaPersaMin||0,
         inStrada: !!L.inStrada
       };
     }
     state.posteggioLive = { stato:'libero', liberoDa: ora };
+    // Segno dove sono quando torno libero, per misurare poi quanto mi sposto a vuoto.
+    pstLocalizza(ok=>{
+      const Lx = state.posteggioLive;
+      if(ok && Lx && Lx.stato==='libero' && Lx.liberoDa===ora && !Lx.liberoPos){
+        Lx.liberoPos = { lat: pstPos.lat, lng: pstPos.lng };
+        saveState();
+      }
+    }, true);
   }
 
   function renderPosteggiStrip(container){
@@ -6048,7 +6074,7 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
       </div>`;
     } else if(L.stato==='coda'){
       html = `<div class="pst-strip coda">
-        <button class="pst-name" data-a="menu" aria-label="Apri menu posteggi"><span class="pst-k">In coda da ${pstMinDa(L.registratoAt)} min</span><span class="pst-v">${escapeHtml(L.nome||'')} <small>${pstMenuAperto?'▴':'▾'}</small></span></button>
+        <button class="pst-name" data-a="menu" aria-label="Apri menu posteggi"><span class="pst-k">In coda da ${pstMinDa(L.registratoAt)} min${L.liberoDa?` · a vuoto ${pstMinDa(L.liberoDa)}′`:''}</span><span class="pst-v">${escapeHtml(L.nome||'')} <small>${pstMenuAperto?'▴':'▾'}</small></span></button>
         <div class="pst-coda"><button data-a="meno" aria-label="Avanzo in coda">−</button><span>${L.coda||1}°</span><button data-a="piu" aria-label="Indietro in coda">+</button></div>
         <button class="pst-btn occ" data-a="occupato">Occupato</button>
       </div>`;
@@ -6059,7 +6085,7 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
         <button class="pst-btn reg" data-a="registra">Registra</button>
       </div>`;
     } else {
-      const da = L.liberoDa ? ` da ${pstMinDa(L.liberoDa)} min` : '';
+      const da = L.liberoDa ? ` · a vuoto da ${pstMinDa(L.liberoDa)} min` : '';
       html = `<div class="pst-strip">
         <button class="pst-name" data-a="menu" aria-label="Apri menu posteggi"><span class="pst-k">Libero${da}</span><span class="pst-v">Scegli posteggio <small>${pstMenuAperto?'▴':'▾'}</small></span></button>
         <button class="pst-btn occ" data-a="occupato">Occupato</button>
@@ -6111,13 +6137,28 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
   async function pstAzione(a, el){
     const L = pstLive();
     if(a==='menu'){ pstMenuAperto = !pstMenuAperto; pstModo = 'lista'; pstDisegna(); if(pstMenuAperto) pstLocalizza(ok=>{ if(ok) pstDisegna(); }); return; }
-    if(a==='meno' || a==='piu'){ const c = Math.max(1, (L.coda||1) + (a==='piu'?1:-1)); await pstSalvaLive(Object.assign({}, L, { coda:c })); return; }
+    if(a==='meno' || a==='piu'){
+      // Nei primi 2 minuti è una correzione della posizione di partenza; dopo scalo solo la posizione attuale
+      // (nelle statistiche resta quella in cui mi sono registrato).
+      const c = Math.max(1, (L.coda||1) + (a==='piu'?1:-1));
+      const correzione = (pstMinDa(L.registratoAt)||0) < 2;
+      await pstSalvaLive(Object.assign({}, L, { coda:c }, correzione ? { codaIniziale:c } : {}));
+      return;
+    }
     if(a==='bmeno' || a==='bpiu'){ pstCodaBozza = Math.max(1, pstCodaBozza + (a==='bpiu'?1:-1)); pstDisegna(); return; }
     if(a==='registra'){ const v = pstVicino(); if(v) pstRegistra(v.p, pstCodaBozza); pstCodaBozza = 1; return; }
     if(a==='occupato'){ pstMenuAperto = false; pstOccupato(); return; }
     if(a==='annulla'){ pstAnnullaOccupato(); return; }
     if(a==='scegli'){ const p = (state.posteggi||[]).find(x=>x.id===el.dataset.pid); if(p) pstRegistra(p, 1); return; }
-    if(a==='lascia'){ pstMenuAperto = false; await pstSalvaLive({ stato:'libero', liberoDa: new Date().toISOString() }); return; }
+    if(a==='lascia'){
+      pstMenuAperto = false;
+      const g = pstGiro(L);
+      const p = (state.posteggi||[]).find(x=>x.id===L.postId);
+      await pstSalvaLive(Object.assign(g, { stato:'libero', cambi: g.cambi+1,
+        attesaPersaMin: g.attesaPersaMin + (pstMinDa(L.registratoAt)||0),
+        spostDa: new Date().toISOString(), spostPos: p ? { lat:p.lat, lng:p.lng } : g.spostPos }));
+      return;
+    }
     if(a==='nuovo'){ pstModo = 'nuovo'; pstDisegna(); pstLocalizza(); const i = document.getElementById('pstNomeNuovo'); if(i) i.focus(); return; }
     if(a==='lista'){ pstModo = 'lista'; pstDisegna(); return; }
     if(a==='gestisci'){ pstModo = 'gestisci'; pstDisegna(); return; }
@@ -6139,7 +6180,7 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
         pstModo = 'lista';
         pstRegistra(p, 1);
         showToast(`Posteggio "${nome}" salvato`);
-      });
+      }, true);
       return;
     }
     if(a==='elimina'){
@@ -6186,8 +6227,17 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
     const inc = v.reduce((s,x)=>s+x.e.importo,0);
     const conCoda = v.filter(x=>x.e.pst.coda);
     const autoDavanti = conCoda.reduce((s,x)=>s+Math.max(0,x.e.pst.coda-1),0);
+    const conArr = v.filter(x=>x.e.pst.avvicinamentoMin!=null);
+    const arr = conArr.reduce((s,x)=>s+x.e.pst.avvicinamentoMin,0);
+    const conDist = v.filter(x=>x.e.pst.distanzaM!=null);
+    // €/h "con spostamento": stesse corse, ma conto anche il tempo per arrivare al posteggio.
+    const totConArr = conArr.reduce((s,x)=>s+x.e.pst.avvicinamentoMin+x.e.pst.attesaMin+x.e.pst.corsaMin,0);
+    const incConArr = conArr.reduce((s,x)=>s+x.e.importo,0);
     return { n:v.length, attesa:Math.round(att/v.length), corsa:Math.round(cor/v.length), incassoMedio:inc/v.length,
       euroOra: (att+cor)>0 ? inc/((att+cor)/60) : null,
+      arrivo: conArr.length ? Math.round(arr/conArr.length) : null,
+      distanza: conDist.length ? conDist.reduce((s,x)=>s+x.e.pst.distanzaM,0)/conDist.length : null,
+      euroOraReale: totConArr>0 ? incConArr/(totConArr/60) : null,
       minPerAuto: autoDavanti>0 ? Math.round(conCoda.reduce((s,x)=>s+x.e.pst.attesaMin,0)/autoDavanti) : null };
   }
   function pstFasciaDi(h){ return PST_FASCE.findIndex(([,da,a])=> da<a ? (h>=da && h<a) : (h>=da || h<a)); }
@@ -6225,6 +6275,38 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
     </div><div class="subnote">Incasso all'ora = importo diviso (attesa in coda + durata della corsa). Il tempo per arrivare al posteggio è contato a parte e non pesa sul posteggio.</div>`;
     container.appendChild(riep);
 
+    // Tempo a vuoto: da quando torno libero a quando vado in occupato
+    const cv = corse.filter(x=>x.e.pst.vuotoMin!=null);
+    if(cv.length){
+      const media = f => Math.round(cv.reduce((s,x)=>s+f(x),0)/cv.length);
+      const vuoto = media(x=>x.e.pst.vuotoMin);
+      const inCoda = media(x=>x.e.pst.inStrada ? 0 : (x.e.pst.attesaMin||0));
+      const perse = media(x=>x.e.pst.attesaPersaMin||0);
+      const spost = Math.max(0, vuoto - inCoda - perse);
+      const conCambi = cv.filter(x=>(x.e.pst.cambi||0)>0).length;
+      const dist = cv.filter(x=>x.e.pst.distTotM!=null);
+      const distMedia = dist.length ? dist.reduce((s,x)=>s+x.e.pst.distTotM,0)/dist.length : null;
+      const lontane = dist.filter(x=>x.e.pst.distTotM>3000).length;
+      const pct = (a,b)=> b ? Math.round(a*100/b) : 0;
+      const barra = (lbl, min, col)=> `<div style="display:flex; align-items:center; gap:8px; margin-top:6px; font-size:13px;">
+          <span style="width:120px; flex-shrink:0;">${lbl}</span>
+          <span style="flex:1; height:10px; background:var(--surface-3); border-radius:6px; overflow:hidden;"><span style="display:block; height:100%; width:${pct(min,vuoto)}%; background:${col};"></span></span>
+          <span style="font-family:'JetBrains Mono',monospace; font-size:12.5px; width:52px; text-align:right;">${min} min</span></div>`;
+      const vu = document.createElement('div'); vu.className='card';
+      vu.innerHTML = `<h2>Tempo a vuoto</h2>
+        <div class="stat-grid">
+          <div class="stat-box"><div class="lbl">A vuoto per corsa</div><div class="val">${vuoto} min</div></div>
+          <div class="stat-box"><div class="lbl">Di cui spostamenti</div><div class="val ${spost>inCoda?'red':'gold'}">${spost} min</div></div>
+          <div class="stat-box"><div class="lbl">Strada a vuoto</div><div class="val">${distMedia!=null?pstFmtDist(distMedia):'—'}</div></div>
+          <div class="stat-box"><div class="lbl">Cambi posteggio</div><div class="val">${pct(conCambi,cv.length)}%</div></div>
+        </div>
+        ${barra('Spostamenti', spost, 'var(--red)')}
+        ${barra('In coda', inCoda, 'var(--green)')}
+        ${barra('Posteggi lasciati', perse, 'var(--amber)')}
+        <div class="subnote">Dal momento in cui torni libero a quando vai in occupato (media su ${cv.length} corse). Strada a vuoto = somma dei tratti in linea d'aria, da dove ti sei liberato ai posteggi in cui ti sei registrato.${lontane?` ${lontane} ${lontane===1?'volta':'volte'} sei andato a più di 3 km.`:''}${spost>inCoda?' Passi più tempo a spostarti che in coda: valuta posteggi più vicini.':''}</div>`;
+      container.appendChild(vu);
+    }
+
     // Classifica
     const perPost = {};
     corse.forEach(x=>{ const id = x.e.pst.id || ('nome:'+(x.e.pst.nome||'?')); (perPost[id] = perPost[id] || { nome: x.e.pst.nome || 'Senza nome', lista: [] }).lista.push(x); });
@@ -6241,7 +6323,7 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
       row.innerHTML = `<button data-id="${escapeHtml(id)}" style="display:flex; align-items:center; gap:10px; width:100%; border:none; background:none; padding:0; text-align:left; color:var(--ink); cursor:pointer; font-family:'Inter',sans-serif;">
           <span style="width:26px; height:26px; border-radius:50%; background:${i===0?'var(--green-soft)':'var(--surface-2)'}; color:${i===0?'var(--green)':'var(--ink-muted)'}; font-weight:700; font-size:13px; display:flex; align-items:center; justify-content:center; flex-shrink:0;">${i+1}</span>
           <span style="flex:1; min-width:0;"><b style="font-size:15px;">${escapeHtml(P.nome)}</b><br>
-            <span style="font-size:12px; color:var(--ink-muted);">${A.n} ${A.n===1?'corsa':'corse'} · attesa ${A.attesa} min · corsa ${A.corsa} min${A.minPerAuto!=null?` · ~${A.minPerAuto} min per auto davanti`:''}</span></span>
+            <span style="font-size:12px; color:var(--ink-muted);">${A.n} ${A.n===1?'corsa':'corse'} · attesa ${A.attesa} min · corsa ${A.corsa} min${A.minPerAuto!=null?` · ~${A.minPerAuto} min per auto davanti`:''}</span>${A.arrivo!=null?`<br><span style="font-size:12px; color:${A.arrivo>A.attesa?'var(--red)':'var(--ink-muted)'};">per arrivarci ${A.arrivo} min${A.distanza!=null?` · ${pstFmtDist(A.distanza)}`:''}${A.euroOraReale!=null?` · con spostamento ${pstEuro(A.euroOraReale)}`:''}</span>`:''}</span>
           <span style="text-align:right; flex-shrink:0;"><span style="font-family:'JetBrains Mono',monospace; font-weight:700; font-size:15px; color:${i===0?'var(--green)':'var(--ink)'};">${pstEuro(A.euroOra)}</span><br>
             <span style="font-size:11.5px; color:var(--ink-muted);">media ${fmtMoney(A.incassoMedio)} €</span></span>
         </button>`;
