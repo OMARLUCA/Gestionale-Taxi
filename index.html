@@ -6058,6 +6058,35 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
     state.posteggioLive = { stato:'libero', liberoDa:null };
     pstMenuAperto = false;
   }
+  // Uscita dal posteggio (tasto Esci, o automatica quando mi allontano): il tempo in coda conta come
+  // posteggio lasciato e il tempo a vuoto riparte dal momento in cui sono uscito.
+  async function pstEsciDalPosteggio(L, quando){
+    const g = pstGiro(L);
+    const p = (state.posteggi||[]).find(x=>x.id===L.postId);
+    const minCoda = L.registratoAt ? Math.max(0, Math.round((quando - new Date(L.registratoAt).getTime())/60000)) : 0;
+    await pstSalvaLive(Object.assign(g, { stato:'libero', cambi: g.cambi+1,
+      attesaPersaMin: g.attesaPersaMin + minCoda,
+      spostDa: new Date(quando).toISOString(), spostPos: p ? { lat:p.lat, lng:p.lng } : g.spostPos }));
+  }
+  // Se sono in coda e la posizione è fuori dall'area del posteggio (con 200 m di margine per gli errori
+  // del GPS) per due controlli di fila ad almeno 25 secondi, esco in automatico. L'ora di uscita è quella
+  // del primo controllo in cui ero già fuori.
+  let pstFuoriDa = null;
+  async function pstControllaUscita(){
+    const L = pstLive();
+    if(L.stato!=='coda' || !pstPos){ pstFuoriDa = null; return; }
+    const p = (state.posteggi||[]).find(x=>x.id===L.postId);
+    if(!p || (pstPos.acc && pstPos.acc > 100)) return;
+    const d = pstDistanza(pstPos, p);
+    if(d <= (p.raggio||100) + 200){ pstFuoriDa = null; return; }
+    if(!pstFuoriDa || pstFuoriDa.postId!==L.postId){ pstFuoriDa = { at: pstPos.at, postId: L.postId }; return; }
+    if(pstPos.at - pstFuoriDa.at < 25000) return;
+    const quando = Math.max(pstFuoriDa.at, new Date(L.registratoAt).getTime());
+    pstFuoriDa = null;
+    pstMenuAperto = false;
+    await pstEsciDalPosteggio(L, quando);
+    showToast(`Ti sei allontanato da ${L.nome||'posteggio'}: uscito in automatico`);
+  }
   function pstLive(){
     const L = state.posteggioLive;
     if(!L || !L.stato) return { stato:'libero', liberoDa:null };
@@ -6276,10 +6305,10 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
         <button class="pst-act muted" data-a="gestisci" data-pid="${x.p.id}" aria-label="Modifica ${escapeHtml(pstNome(x.p))}" style="padding:10px 8px; flex-shrink:0;">Modifica</button></div>`;
     }).join('');
     return `<div class="pst-menu">
-      <div class="pst-mh">${pstPos ? 'Posteggi più vicini' : 'Posteggi salvati'}</div>
-      ${righe || '<div class="pst-mh" style="text-transform:none; font-weight:500;">Nessun posteggio salvato. Fermati al posteggio e salvalo da qui.</div>'}
-      <div class="pst-sep"></div>
       <button class="pst-act" data-a="nuovo">+ Salva qui un nuovo posteggio</button>
+      <div class="pst-sep"></div>
+      <div class="pst-mh">${pstPos ? 'Posteggi più vicini' : 'Posteggi salvati'}</div>
+      ${righe || '<div class="pst-mh" style="text-transform:none; font-weight:500;">Nessun posteggio salvato. Fermati al posteggio e salvalo con il tasto qui sopra.</div>'}
     </div>`;
   }
   async function pstAzione(a, el){
@@ -6324,11 +6353,7 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
     }
     if(a==='lascia'){
       pstMenuAperto = false;
-      const g = pstGiro(L);
-      const p = (state.posteggi||[]).find(x=>x.id===L.postId);
-      await pstSalvaLive(Object.assign(g, { stato:'libero', cambi: g.cambi+1,
-        attesaPersaMin: g.attesaPersaMin + (pstMinDa(L.registratoAt)||0),
-        spostDa: new Date().toISOString(), spostPos: p ? { lat:p.lat, lng:p.lng } : g.spostPos }));
+      await pstEsciDalPosteggio(L, Date.now());
       return;
     }
     if(a==='nuovo'){ pstModo = 'nuovo'; pstDisegna(); pstLocalizza(); const i = document.getElementById('pstNomeNuovo'); if(i) i.focus(); return; }
@@ -6419,11 +6444,16 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
   setInterval(()=>{
     if(!(pstWrap && pstWrap.isConnected && document.visibilityState==='visible' && pstModo==='lista')) return;
     pstDisegna();
-    if(pstLive().stato==='libero' && (!pstPos || Date.now()-pstPos.at > 25000)) pstLocalizza(ok=>{ if(ok) pstDisegna(); }, true);
+    const st = pstLive().stato;
+    if(st==='libero' && (!pstPos || Date.now()-pstPos.at > 25000)) pstLocalizza(ok=>{ if(ok) pstDisegna(); }, true);
+    if(st==='coda') pstLocalizza(ok=>{ if(ok) pstControllaUscita(); }, true);
   }, 30000);
   // Quando riapro l'app (torna in primo piano) aggiorno subito la posizione.
   document.addEventListener('visibilitychange', ()=>{
-    if(document.visibilityState==='visible' && pstWrap && pstWrap.isConnected && pstLive().stato==='libero') pstLocalizza(ok=>{ if(ok) pstDisegna(); }, true);
+    if(document.visibilityState!=='visible' || !pstWrap || !pstWrap.isConnected) return;
+    const st = pstLive().stato;
+    if(st==='libero') pstLocalizza(ok=>{ if(ok) pstDisegna(); }, true);
+    if(st==='coda') pstLocalizza(ok=>{ if(ok) pstControllaUscita(); }, true);
   });
 
   // ---------- Sezione "Posteggi" (menu Altro): statistiche ----------
