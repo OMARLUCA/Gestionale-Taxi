@@ -645,7 +645,9 @@
 
   /* ---------- Striscia posteggi (attivabile da Impostazioni) ---------- */
   .pst-strip{background:var(--surface); border:2px solid var(--border); border-radius:14px; padding:8px 8px 8px 12px; display:flex; align-items:center; gap:8px; margin-bottom:12px; min-height:64px; box-sizing:border-box;}
-  .pst-strip.coda{border-color:var(--green);}
+  .pst-strip.coda{border-color:var(--green); flex-wrap:wrap; padding:10px 10px 10px 12px;}
+  .pst-strip.coda .pst-name{flex:1 1 100%;}
+  .pst-strip.coda .pst-btn.occ{flex:1;}
   .pst-strip.occ{border-color:var(--amber); background:var(--amber-soft);}
   .pst-strip .pst-name{flex:1; min-width:0; border:none; background:none; padding:0; text-align:left; color:var(--ink); cursor:pointer; display:flex; flex-direction:column; gap:1px; font-family:'Inter', sans-serif;}
   .pst-strip .pst-k{font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; color:var(--ink-muted);}
@@ -654,11 +656,12 @@
   .pst-strip .pst-v{font-family:'Oswald', sans-serif; font-weight:700; font-size:20px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
   .pst-strip .pst-v small{font-size:13px; color:var(--ink-muted); font-weight:500;}
   .pst-coda{display:flex; align-items:center; background:var(--surface-2); border:1px solid var(--border); border-radius:10px; flex-shrink:0;}
-  .pst-coda button{width:34px; height:44px; border:none; background:none; font-size:20px; color:var(--ink-muted); cursor:pointer;}
+  .pst-coda button{width:30px; height:44px; border:none; background:none; font-size:20px; color:var(--ink-muted); cursor:pointer;}
   .pst-coda span{font-family:'JetBrains Mono', monospace; font-weight:700; font-size:19px; min-width:28px; text-align:center;}
   .pst-btn{height:48px; padding:0 12px; border-radius:10px; border:none; font-family:'Oswald', sans-serif; font-weight:700; font-size:14px; letter-spacing:0.04em; text-transform:uppercase; cursor:pointer; flex-shrink:0;}
   .pst-btn.occ{background:var(--amber); color:var(--ink);}
   .pst-btn.reg{background:var(--green); color:#fff;}
+  .pst-btn.esci{background:var(--surface); border:1px solid var(--border); color:var(--ink-muted); padding:0 9px; font-size:13px;}
   .pst-btn.ghost{background:none; color:var(--amber-ink); font-size:12px; padding:0 6px; text-decoration:underline;}
   .pst-menu{background:var(--surface); border:1px solid var(--border); border-radius:14px; box-shadow:0 6px 24px rgba(0,0,0,0.14); margin:-6px 0 12px; padding:6px; display:flex; flex-direction:column;}
   .pst-menu .pst-mh{font-size:11px; font-weight:700; color:var(--ink-muted); text-transform:uppercase; letter-spacing:0.05em; padding:6px 8px 4px;}
@@ -813,6 +816,7 @@
     <div class="form-row"><label>Data</label><input type="date" id="entryDateInput"></div>
     <div class="form-row"><label>Ora</label><input type="time" id="timeInput"></div>
     <div class="form-row"><label>Nota (opzionale)</label><textarea id="noteInput" rows="1" placeholder="es. cliente aeroporto..."></textarea></div>
+    <div id="pstEditBox" style="display:none;"></div>
     </div>
     <button class="save-btn" id="saveEntry">Salva</button>
   </div>
@@ -6204,6 +6208,7 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
       html = `<div class="pst-strip coda">
         <button class="pst-name" data-a="menu" aria-label="Apri menu posteggi"><span class="pst-k">In coda da ${pstMinDa(L.registratoAt)} min${L.liberoDa?` · a vuoto ${pstMinDa(L.liberoDa)}′`:''}</span><span class="pst-v">${escapeHtml(L.nome||'')} <small>${pstMenuAperto?'▴':'▾'}</small></span></button>
         <div class="pst-coda"><button data-a="meno" aria-label="Avanzo in coda">−</button><span>${L.coda||1}°</span><button data-a="piu" aria-label="Indietro in coda">+</button></div>
+        <button class="pst-btn esci" data-a="esci" aria-label="Esco dal posteggio senza corsa">Esci</button>
         <button class="pst-btn occ" data-a="occupato">Occupato</button>
       </div>`;
     } else if(v && v.dentro){
@@ -6275,7 +6280,6 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
       ${righe || '<div class="pst-mh" style="text-transform:none; font-weight:500;">Nessun posteggio salvato. Fermati al posteggio e salvalo da qui.</div>'}
       <div class="pst-sep"></div>
       <button class="pst-act" data-a="nuovo">+ Salva qui un nuovo posteggio</button>
-      ${L.stato==='coda' ? '<button class="pst-act muted" data-a="lascia">Lascio il posteggio senza corsa</button>' : ''}
     </div>`;
   }
   async function pstAzione(a, el){
@@ -6313,6 +6317,11 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
       return;
     }
     if(a==='scegli'){ const p = (state.posteggi||[]).find(x=>x.id===el.dataset.pid); if(p) pstRegistra(p, 1); return; }
+    if(a==='esci'){
+      const ok = await askConfirm('Esci dal posteggio', `Esci da ${L.nome||'questo posteggio'} senza corsa? Il tempo passato in coda conta come posteggio lasciato.`, 'Esci');
+      if(!ok) return;
+      a = 'lascia';
+    }
     if(a==='lascia'){
       pstMenuAperto = false;
       const g = pstGiro(L);
@@ -6768,9 +6777,53 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
       infoBox.innerHTML = '';
     }
 
+    pstCompilaBoxModifica(existingEntry);
     overlay.classList.add('show');
     autoGrow(document.getElementById('noteInput'));
     if(!existingEntry) setTimeout(()=>document.getElementById('amtInput').focus(), 250);
+  }
+  // Correzione dei dati del posteggio di una corsa già salvata (solo con la striscia posteggi attiva).
+  function pstCompilaBoxModifica(entry){
+    const box = document.getElementById('pstEditBox');
+    if(!state.settings.posteggiAttivi || !entry || entry.kind!=='entrata'){ box.style.display='none'; box.innerHTML=''; box.dataset.on=''; return; }
+    const ps = entry.pst || null;
+    const sel = !ps ? '' : (ps.inStrada || !ps.id ? '__volo' : ps.id);
+    const lista = (state.posteggi||[]).slice().sort((a,b)=>pstNome(a).localeCompare(pstNome(b)));
+    // Se il posteggio della corsa non è più in elenco, lo tengo comunque tra le scelte.
+    const extra = ps && ps.id && !ps.inStrada && !lista.some(p=>p.id===ps.id) ? `<option value="${escapeHtml(ps.id)}">${escapeHtml(ps.nome||'Posteggio eliminato')}</option>` : '';
+    const v = x => x==null ? '' : String(x);
+    box.dataset.on = '1';
+    box.style.display = 'block';
+    box.innerHTML = `<div style="border:1px solid var(--border); border-radius:10px; padding:12px; background:var(--surface-2); display:flex; flex-direction:column; gap:8px; margin-top:4px;">
+      <div style="font-size:12px; font-weight:700; color:var(--ink-muted); text-transform:uppercase; letter-spacing:0.05em;">Posteggio della corsa</div>
+      <select id="pstEditSel" style="width:100%; font-size:16px; padding:10px; border-radius:9px; border:1px solid var(--border); background:var(--surface); color:var(--ink);">
+        <option value="">Nessun posteggio (non conta nelle statistiche)</option>
+        <option value="__volo">Presa al volo / per strada</option>
+        ${lista.map(p=>`<option value="${escapeHtml(p.id)}">${escapeHtml(pstNome(p))}</option>`).join('')}${extra}
+      </select>
+      <div id="pstEditNumeri" style="display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:8px;">
+        <label style="font-size:12px; color:var(--ink-muted);">Posizione in coda<input type="text" inputmode="numeric" id="pstEditCoda" value="${v(ps&&ps.coda)}" style="width:100%; min-width:0; box-sizing:border-box; font-size:16px; padding:9px; border-radius:8px; border:1px solid var(--border); background:var(--surface); color:var(--ink);"></label>
+        <label style="font-size:12px; color:var(--ink-muted);">Attesa in coda (min)<input type="text" inputmode="numeric" id="pstEditAttesa" value="${v(ps&&ps.attesaMin)}" style="width:100%; min-width:0; box-sizing:border-box; font-size:16px; padding:9px; border-radius:8px; border:1px solid var(--border); background:var(--surface); color:var(--ink);"></label>
+        <label style="font-size:12px; color:var(--ink-muted);">Durata corsa (min)<input type="text" inputmode="numeric" id="pstEditCorsa" value="${v(ps&&ps.corsaMin)}" style="width:100%; min-width:0; box-sizing:border-box; font-size:16px; padding:9px; border-radius:8px; border:1px solid var(--border); background:var(--surface); color:var(--ink);"></label>
+      </div>
+      <div class="subnote" style="margin:0;">Una corsa presa al volo non pesa sulle statistiche dei posteggi. Se lasci vuota l'attesa, la corsa non entra nel calcolo dell'incasso orario.</div>
+    </div>`;
+    const s = document.getElementById('pstEditSel');
+    s.value = sel;
+    const aggiorna = ()=>{ document.getElementById('pstEditNumeri').style.display = (s.value && s.value!=='__volo') ? 'grid' : 'none'; };
+    s.addEventListener('change', aggiorna); aggiorna();
+  }
+  function pstLeggiBoxModifica(prev){
+    const box = document.getElementById('pstEditBox');
+    if(!box || box.dataset.on!=='1') return prev || null;
+    const val = document.getElementById('pstEditSel').value;
+    if(!val) return null;
+    const num = id=>{ const t = (document.getElementById(id).value||'').trim(); if(t==='') return null; const n = parseInt(t,10); return isNaN(n)||n<0 ? null : n; };
+    const base = Object.assign({}, prev||{}, { corretto:true });
+    if(val==='__volo') return Object.assign(base, { inStrada:true, coda:null, attesaMin:null });
+    const p = (state.posteggi||[]).find(x=>x.id===val);
+    return Object.assign(base, { id: val, nome: p ? pstNome(p) : (base.nome||null), inStrada:false,
+      coda: num('pstEditCoda'), attesaMin: num('pstEditAttesa'), corsaMin: num('pstEditCorsa') });
   }
   function closeEntrySheet(){ overlay.classList.remove('show'); editingEntryId = null; }
   document.getElementById('closeSheet').addEventListener('click', closeEntrySheet);
@@ -6904,7 +6957,7 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
       const sourceDay = dateChanged ? ensureDay(oldDayKey) : d;
       const prevEntry = sourceDay.entries.find(e=>e.id===editingEntryId);
       if(prevEntry) prevLinkedScanId = prevEntry.linkedScanId || null;
-      if(prevEntry && prevEntry.pst) payload.pst = prevEntry.pst;
+      { const nuovoPst = pstLeggiBoxModifica(prevEntry && prevEntry.pst); if(nuovoPst) payload.pst = nuovoPst; }
       if(!dateChanged){
         const idx = d.entries.findIndex(e=>e.id===editingEntryId);
         if(idx>=0){
