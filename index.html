@@ -676,7 +676,7 @@
   .pst-menu .pst-act{border:none; background:none; padding:10px 8px; text-align:left; font-size:14px; font-weight:600; color:var(--blue); font-family:'Inter', sans-serif; cursor:pointer;}
   .pst-menu .pst-act.muted{color:var(--ink-muted); font-weight:500;}
   .pst-menu .pst-form{display:flex; flex-direction:column; gap:8px; padding:8px;}
-  .pst-menu input[type="text"]{width:100%; min-width:0; box-sizing:border-box; background:var(--surface-2); border:1px solid var(--border); color:var(--ink); font-family:'Inter', sans-serif; font-size:16px; padding:10px; border-radius:9px;}
+  .pst-menu input[type="text"], .pst-menu input[type="search"]{width:100%; min-width:0; box-sizing:border-box; background:var(--surface-2); border:1px solid var(--border); color:var(--ink); font-family:'Inter', sans-serif; font-size:16px; padding:10px; border-radius:9px;}
   .pst-menu .pst-raggi{display:flex; flex-wrap:wrap; gap:6px; align-items:center; font-size:13px; color:var(--ink-muted);}
   .pst-menu .pst-raggi button{padding:7px 10px; border-radius:20px; border:1px solid var(--border); background:var(--surface); color:var(--ink-muted); font-size:13px; cursor:pointer;}
   .pst-menu .pst-raggi button.on{border-color:var(--blue); background:var(--blue-soft); color:var(--blue); font-weight:700;}
@@ -1942,9 +1942,10 @@
   }
 
   let confirmResolve = null;
-  function askConfirm(title, message, okLabel){
+  function askConfirm(title, message, okLabel, cancelLabel){
     return new Promise((resolve)=>{
       confirmResolve = resolve;
+      document.getElementById('confirmCancel').textContent = cancelLabel || 'Annulla';
       document.getElementById('confirmTitle').textContent = title || 'Conferma eliminazione';
       document.getElementById('confirmMsg').textContent = message || 'Sei sicuro? L\'operazione non è reversibile.';
       document.getElementById('confirmOk').textContent = okLabel || 'Elimina';
@@ -2832,7 +2833,7 @@
         swipe.innerHTML = `<div class="entry-delete-reveal" data-id="${en.id}">Elimina</div>
           <div class="entry-row-content" data-id="${en.id}">
             <div class="entry-icon ${iconCls}">${iconTxt}</div>
-            <div class="entry-mid"><div class="t1">${label}</div><div class="t2">${en.time||''} · ${METODO_LABEL[en.metodo]||'Contanti'}${en.pst&&en.pst.nome?' · da '+escapeHtml(en.pst.nome)+(en.pst.inStrada?' (per strada)':''):''}${en.nota?' · '+escapeHtml(en.nota):''}</div></div>
+            <div class="entry-mid"><div class="t1">${label}</div><div class="t2">${en.time||''} · <b>${METODO_LABEL[en.metodo]||'Contanti'}</b>${en.pst&&en.pst.nome?' · da '+escapeHtml(en.pst.nome)+(en.pst.inStrada?' (per strada)':''):''}${en.nota?' · '+escapeHtml(en.nota):''}</div></div>
             <div class="entry-amt ${en.kind==='spesa'?'neg':'pos'}">${en.kind==='spesa'?'-':''}${fmtMoney(en.importo)} €</div>
           </div>`;
         card.appendChild(swipe);
@@ -6071,7 +6072,7 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
   // Se sono in coda e la posizione è fuori dall'area del posteggio (con 200 m di margine per gli errori
   // del GPS) per due controlli di fila ad almeno 25 secondi, esco in automatico. L'ora di uscita è quella
   // del primo controllo in cui ero già fuori.
-  let pstFuoriDa = null;
+  let pstFuoriDa = null, pstChiedendo = false;
   async function pstControllaUscita(){
     const L = pstLive();
     if(L.stato!=='coda' || !pstPos){ pstFuoriDa = null; return; }
@@ -6084,8 +6085,27 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
     const quando = Math.max(pstFuoriDa.at, new Date(L.registratoAt).getTime());
     pstFuoriDa = null;
     pstMenuAperto = false;
+    // Esco subito dal posteggio, poi chiedo: magari ho preso la corsa e mi sono dimenticato occupato (e il tassametro).
     await pstEsciDalPosteggio(L, quando);
-    showToast(`Ti sei allontanato da ${L.nome||'posteggio'}: uscito in automatico`);
+    if(pstChiedendo) return;
+    pstChiedendo = true;
+    const occupato = await askConfirm('Ti sei allontanato dal posteggio',
+      `Sei uscito da ${L.nome||'posteggio'}. Hai preso una corsa? Mettiti in occupato e ricordati di accendere il tassametro.`,
+      'Sono occupato', 'No, sono libero');
+    pstChiedendo = false;
+    if(occupato){
+      // Corsa presa dal posteggio: rimetto la registrazione com'era e vado in occupato dal momento in cui sono uscito.
+      const ora = pstLive();
+      const g = pstGiro(L);
+      if(ora.stato==='libero'){
+        await pstSalvaLive(Object.assign(g, { stato:'occupato', postId:L.postId, nome:L.nome, coda:L.coda, codaIniziale:L.codaIniziale,
+          registratoAt:L.registratoAt, occupatoAt:new Date(quando).toISOString(), inStrada:false,
+          avvicinamentoMin:L.avvicinamentoMin, distanzaM:L.distanzaM, distTotM:L.distTotM }));
+      }
+      showToast('Occupato. Accendi il tassametro!');
+    } else {
+      showToast(`Uscito da ${L.nome||'posteggio'}`);
+    }
   }
   function pstLive(){
     const L = state.posteggioLive;
@@ -6221,8 +6241,18 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
     const L = pstLive();
     if(L.stato!=='occupato' && (!pstPos || Date.now()-pstPos.at > 60000)) pstLocalizza(ok=>{ if(ok) pstDisegna(); });
   }
+  let pstFiltro = '';
+  function pstNorm(t){ return String(t||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,''); }
+  function pstApplicaFiltro(){
+    const f = pstNorm(pstFiltro).trim();
+    let visibili = 0;
+    pstWrap.querySelectorAll('.pst-riga').forEach(r=>{ const ok = !f || r.dataset.cerca.includes(f); r.style.display = ok ? 'flex' : 'none'; if(ok) visibili++; });
+    const n = document.getElementById('pstNessuno'); if(n) n.style.display = visibili ? 'none' : 'block';
+  }
   function pstDisegna(){
     if(!pstWrap || !pstWrap.isConnected) return;
+    // Mentre scrivo nella ricerca non ridisegno, se no perderei il cursore.
+    if(document.activeElement && document.activeElement.id==='pstCerca') return;
     const L = pstLive();
     const v = pstVicino();
     let html = '';
@@ -6264,10 +6294,12 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
     if(pstMenuAperto && L.stato!=='occupato') html += pstMenuHtml(L, v);
     pstWrap.innerHTML = html;
     pstWrap.querySelectorAll('[data-a]').forEach(b=> b.addEventListener('click', ()=> pstAzione(b.dataset.a, b)));
+    const cerca = document.getElementById('pstCerca');
+    if(cerca){ cerca.addEventListener('input', ()=>{ pstFiltro = cerca.value; pstApplicaFiltro(); }); pstApplicaFiltro(); }
   }
   function pstMenuHtml(L, v){
     const lista = (state.posteggi||[]).map(p=>({ p, d: pstPos ? pstDistanza(pstPos, p) : null, s: pstStats(p.id) }));
-    lista.sort((a,b)=> (a.d==null||b.d==null) ? pstNome(a.p).localeCompare(pstNome(b.p)) : a.d-b.d);
+    lista.sort((a,b)=> pstNome(a.p).localeCompare(pstNome(b.p), 'it', { sensitivity:'base' }));
     if(pstModo==='nuovo'){
       return `<div class="pst-menu"><div class="pst-form">
         <div class="pst-mh" style="padding:0;">Salva qui un nuovo posteggio</div>
@@ -6298,7 +6330,7 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
       const dist = x.d!=null ? ` · ${pstFmtDist(x.d)}` : '';
       const sotto = x.s ? `attesa media ${x.s.attesaMedia} min · ${x.s.n} ${x.s.n===1?'corsa':'corse'}${x.s.fascia?' in questa fascia':''}` : 'ancora nessun dato';
       const eur = x.s && x.s.euroOra!=null ? `${Math.round(x.s.euroOra)} €/h` : '—';
-      return `<div style="display:flex; align-items:center;">
+      return `<div class="pst-riga" data-cerca="${escapeHtml(pstNorm(pstNome(x.p)))}" style="display:flex; align-items:center;">
         <button class="pst-row${sel?' sel':''}" data-a="scegli" data-pid="${x.p.id}" style="flex:1; min-width:0;">
           <span class="a"><b>${escapeHtml(pstNome(x.p))}</b><span>${dist}</span><br><span>${sotto}</span></span>
           <span class="r${migliore && migliore.p.id===x.p.id ? ' best':''}">${eur}</span></button>
@@ -6307,13 +6339,17 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
     return `<div class="pst-menu">
       <button class="pst-act" data-a="nuovo">+ Salva qui un nuovo posteggio</button>
       <div class="pst-sep"></div>
-      <div class="pst-mh">${pstPos ? 'Posteggi più vicini' : 'Posteggi salvati'}</div>
+      <div class="pst-mh">Posteggi (A–Z)</div>
+      ${righe ? `<div style="position:relative; margin:2px 8px 6px;">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="position:absolute; left:10px; top:50%; transform:translateY(-50%); color:var(--ink-muted);"><circle cx="11" cy="11" r="7"></circle><path d="M21 21l-4.3-4.3"></path></svg>
+        <input type="search" id="pstCerca" placeholder="Cerca posteggio" autocomplete="off" aria-label="Cerca posteggio" value="${escapeHtml(pstFiltro)}" style="padding-left:34px;">
+      </div><div id="pstNessuno" class="pst-mh" style="display:none; text-transform:none; font-weight:500;">Nessun posteggio con questo nome.</div>` : ''}
       ${righe || '<div class="pst-mh" style="text-transform:none; font-weight:500;">Nessun posteggio salvato. Fermati al posteggio e salvalo con il tasto qui sopra.</div>'}
     </div>`;
   }
   async function pstAzione(a, el){
     const L = pstLive();
-    if(a==='menu'){ pstMenuAperto = !pstMenuAperto; pstModo = 'lista'; pstDisegna(); if(pstMenuAperto){ pstLocalizza(ok=>{ if(ok) pstDisegna(); }); pstSyncComuni(); } return; }
+    if(a==='menu'){ pstMenuAperto = !pstMenuAperto; pstModo = 'lista'; pstFiltro = ''; pstDisegna(); if(pstMenuAperto){ pstLocalizza(ok=>{ if(ok) pstDisegna(); }); pstSyncComuni(); } return; }
     if(a==='meno' || a==='piu'){
       // Nei primi 2 minuti è una correzione della posizione di partenza; dopo scalo solo la posizione attuale
       // (nelle statistiche resta quella in cui mi sono registrato).
