@@ -830,6 +830,92 @@
   @media (prefers-contrast: more){
     .card, .pst-strip, .shift-capsule, .bottom-tabs{border:1px solid #B9A985 !important;}
   }
+
+  /* =====================================================================
+     MISURE COMPATTE — tutto più proporzionato, stessa larghezza per tutti
+     i riquadri, dati che non vengono più tagliati con i "…".
+     ===================================================================== */
+  /* Intestazione */
+  header.top{padding:calc(8px + var(--safe-top)) 16px 8px !important;}
+  .brand{gap:10px;}
+  .brand img{width:36px; height:36px; border-radius:10px;}
+  h1.brand-title{font-size:13px !important; letter-spacing:0.08em !important; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0;}
+  .year-pill{height:36px; padding:0 10px 0 34px; border-radius:18px;}
+  .year-pill svg{left:12px; width:16px; height:16px;}
+  .year-pill .year-select{font-size:15px !important;}
+  .gear-btn{width:36px !important; height:36px !important;}
+  .gear-btn svg{width:19px; height:19px;}
+  .datenav{margin-top:10px !important; gap:10px !important;}
+  .datenav button{width:38px !important; height:38px !important; font-size:19px !important;}
+  #calBtn svg{width:19px; height:19px;}
+  .datenav .label{font-size:21px !important;}
+  .datenav .label .sub{font-size:13px;}
+
+  /* Contenuto: stessi margini laterali per tutto */
+  main{padding:0 16px 96px !important;}
+  .card{padding:14px !important; border-radius:20px !important; margin-bottom:12px !important;}
+  .card h2{font-size:14px !important; margin-bottom:10px !important;}
+
+  /* Avviso scadenze: largo come gli altri riquadri */
+  .alert-banner{margin:4px 0 12px !important; padding:10px 12px !important; border-radius:16px !important; gap:10px !important;}
+  .alert-banner .alert-icon{font-size:19px !important;}
+  .alert-banner .alert-title{font-size:14.5px !important;}
+  .alert-banner .alert-lines{font-size:13px !important; line-height:1.35 !important; margin-top:1px !important;}
+  .alert-banner .alert-close{font-size:14px !important;}
+
+  /* Turno */
+  .shift-wrap{padding:0 0 12px !important;}
+  .shift-capsule{padding:10px 12px 10px 10px !important; gap:12px !important; border-radius:22px !important;}
+  .shift-capsule.expanded{border-radius:22px 22px 0 0 !important;}
+  .shift-panel{border-radius:0 0 22px 22px !important;}
+  .shift-capsule .lamp{width:48px !important; height:48px !important;}
+  .shift-capsule .lamp .dot{width:20px !important; height:20px !important;}
+  .shift-capsule .info{padding-left:12px;}
+  .shift-capsule .status{font-size:12.5px !important;}
+  .shift-capsule .timer{font-size:24px !important;}
+  .shift-capsule .hint{font-size:12.5px !important; line-height:1.35;}
+  .shift-capsule .chev{width:38px !important; height:38px !important; font-size:16px !important; border-width:1.5px !important;}
+
+  /* Posteggi */
+  .pst-strip{padding:10px 12px !important; min-height:0 !important; border-radius:20px !important; margin-bottom:12px !important;}
+  .pst-strip.coda{padding:10px 12px !important; row-gap:8px;}
+  .pst-strip .pst-k{font-size:11.5px !important;}
+  .pst-strip .pst-v{font-size:19px !important;}
+  .pst-strip .pst-vuoto{font-size:13px;}
+  .pst-coda{height:44px; border-radius:12px !important;}
+  .pst-coda button{height:42px !important; width:32px !important; font-size:20px !important;}
+  .pst-coda span{font-size:19px !important;}
+  .pst-btn{height:44px !important; border-radius:12px !important; font-size:14px !important; padding:0 14px !important;}
+  .pst-btn.esci{font-size:13px !important; padding:0 12px !important;}
+  .pst-btn.occ, .pst-btn.reg{font-size:14px !important;}
+
+  /* Pulsanti */
+  .save-btn{font-size:15px !important; padding:12px 0 !important; border-radius:14px !important; letter-spacing:0.03em !important;}
+  .quick-add-row{gap:10px !important; margin-bottom:12px !important;}
+  .quick-add-row .save-btn{min-height:48px;}
+
+  /* Movimenti: valore su una riga intera, niente più "…" */
+  .day-total{margin-bottom:10px !important;}
+  .day-total .num{font-size:24px !important;}
+  .corse-stats{gap:8px !important; margin-bottom:10px !important;}
+  .corse-stats .stat{padding:9px 10px !important; border-radius:14px !important; grid-template-columns:auto 1fr !important; grid-template-areas:"ico k" "v v" !important; column-gap:6px !important; row-gap:3px; align-items:center;}
+  .corse-stats .stat .ico{width:16px; height:16px;}
+  .corse-stats .stat .k{font-size:11.5px !important; line-height:1.2 !important;}
+  .corse-stats .stat{grid-template-rows:1fr auto !important; align-items:start !important;}
+  .corse-stats .stat .v{align-self:end;}
+  .corse-stats .stat .v{font-size:16px !important; white-space:nowrap !important; overflow:visible !important; text-overflow:clip !important; letter-spacing:-0.02em;}
+  .entry-row-content{padding:10px 0 !important; gap:10px !important;}
+  .entry-icon{width:36px !important; height:36px !important; font-size:10.5px !important;}
+  .entry-mid .t1{font-size:16px !important;}
+  .entry-mid .t2{font-size:13.5px !important;}
+  .entry-amt{font-size:17px !important;}
+  .subnote{font-size:13px !important;}
+  .empty-state{font-size:14px !important;}
+
+  /* Barra in basso */
+  .bottom-tabs{border-radius:22px 22px 0 0 !important;}
+  .tabs button{font-size:10.5px !important; gap:3px !important; padding:6px 2px 4px !important;}
+  .tabs button svg{width:22px !important; height:22px !important;}
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
