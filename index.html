@@ -682,6 +682,154 @@
   .pst-menu .pst-raggi button.on{border-color:var(--blue); background:var(--blue-soft); color:var(--blue); font-weight:700;}
   .pst-menu .pst-form .riga{display:flex; gap:8px;}
   .pst-menu .pst-form .riga button{flex:1; height:44px; border-radius:10px; font-family:'Oswald', sans-serif; font-weight:600; font-size:14px; text-transform:uppercase; cursor:pointer;}
+
+  /* =====================================================================
+     VESTITO "APPLE" — solo grafica. Nessuna funzione cambia: questo blocco
+     ridisegna colori, forme, ombre, caratteri e piccoli movimenti.
+     ===================================================================== */
+  :root{
+    --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Inter", "Helvetica Neue", sans-serif;
+    --bg-top:#F8F2E8; --bg-bottom:#F3EEE7;
+    --card:#FFFFFF; --card-glass:rgba(255,255,255,0.86);
+    --card-shadow:0 1px 1px rgba(90,64,20,0.04), 0 12px 32px -10px rgba(90,64,20,0.16);
+    --card-radius:24px;
+    --tile:#F8F0E2; --tile-line:#EFE2CA;
+    --gold-1:#F0C05A; --gold-2:#D89A1E; --gold-ring:#D8A43C;
+    --spring:cubic-bezier(.2,.9,.25,1);
+  }
+  html,body{background:linear-gradient(180deg, var(--bg-top) 0%, var(--bg-bottom) 420px, var(--bg-bottom) 100%) !important;}
+  body{font-family:var(--font-ui); font-variant-numeric:tabular-nums; letter-spacing:-0.005em;}
+  /* Un solo carattere di sistema ovunque (anche dove era scritto a mano Oswald o il monospazio) */
+  body *:not(svg):not(path){font-family:var(--font-ui) !important;}
+  .mono, [style*="JetBrains"], .timer, .num, .entry-amt{font-variant-numeric:tabular-nums; letter-spacing:-0.01em;}
+
+  /* --- Duomo sullo sfondo, sfumato verso il basso --- */
+  .duomo-bg{position:absolute; top:0; left:0; right:0; overflow:hidden; height:300px; color:#8C7854; opacity:0.17; pointer-events:none; z-index:0;
+    -webkit-mask-image:linear-gradient(180deg, #000 0%, #000 45%, transparent 100%); mask-image:linear-gradient(180deg, #000 0%, #000 45%, transparent 100%);}
+  .duomo-bg svg{position:absolute; top:0; left:50%; transform:translateX(-50%); width:min(560px, 135vw); height:100%; display:block;}
+  .duomo-bg::after{content:""; position:absolute; inset:0; background:radial-gradient(ellipse at 50% 30%, rgba(255,214,150,0.55), transparent 70%); mix-blend-mode:soft-light;}
+  header.top, main, #main, .shift-wrap{position:relative; z-index:1;}
+
+  /* --- Intestazione: trasparente sul Duomo, vetro quando si scorre --- */
+  header.top{background:transparent !important; border-bottom:none !important; transition:background .3s ease, box-shadow .3s ease;}
+  header.top.scrolled{background:rgba(248,242,232,0.72) !important; -webkit-backdrop-filter:blur(22px) saturate(170%); backdrop-filter:blur(22px) saturate(170%); box-shadow:0 1px 0 rgba(120,90,40,0.08);}
+  .brand{display:flex; align-items:center; gap:12px; min-width:0;}
+  .brand img{width:44px; height:44px; border-radius:12px; box-shadow:0 4px 12px -4px rgba(120,80,10,0.35); flex-shrink:0;}
+  h1.brand-title{font-size:16px !important; line-height:1.15; font-weight:700; letter-spacing:0.12em !important; text-transform:uppercase; color:#2A2620;}
+  .year-pill{position:relative; display:flex; align-items:center; height:44px; padding:0 12px 0 40px; border-radius:22px; background:var(--card); box-shadow:var(--card-shadow); flex-shrink:0;}
+  .year-pill svg{position:absolute; left:14px; top:50%; transform:translateY(-50%); width:18px; height:18px; color:#3A342A; pointer-events:none;}
+  .year-pill .year-select{background:transparent !important; border:none !important; font-size:17px !important; font-weight:700 !important; padding:0 2px !important; color:#2A2620 !important;}
+  .gear-btn{width:44px !important; height:44px !important; border-radius:50% !important; border:none !important; background:var(--card) !important; box-shadow:var(--card-shadow); color:#3A342A !important;}
+  .gear-btn svg{width:22px; height:22px;}
+  .datenav{margin-top:16px !important; gap:12px !important;}
+  .datenav button{width:46px !important; height:46px !important; border-radius:50% !important; border:none !important; background:var(--card) !important; box-shadow:var(--card-shadow); color:#3A342A !important; font-size:22px !important;}
+  #calBtn{background:rgba(216,154,30,0.14) !important; color:#6B4A0C !important;}
+  #calBtn svg{width:22px; height:22px;}
+  .datenav .label{font-size:28px !important; font-weight:700 !important; letter-spacing:-0.02em; line-height:1.1;}
+  .datenav .label .sub{display:block; margin:2px 0 0 !important; font-size:16px; font-weight:500; color:#8A8275 !important; letter-spacing:0;}
+  .datenav .today-pill{border-radius:20px; padding:5px 10px; font-weight:700;}
+
+  /* --- Schede: bianche, angoli morbidi, ombra leggera --- */
+  .card{background:var(--card-glass) !important; border:1px solid rgba(255,255,255,0.75) !important; border-radius:var(--card-radius) !important; box-shadow:var(--card-shadow); padding:18px !important;}
+  .card h2{letter-spacing:0.06em !important; color:#5E5A52 !important;}
+  .alert-banner{border-radius:20px !important; padding:14px 16px !important; box-shadow:0 8px 24px -14px rgba(160,60,40,0.35); align-items:center !important;}
+  .alert-banner.scaduta{background:linear-gradient(180deg,#FCE7E1,#F9DCD3) !important; border:1px solid rgba(196,69,59,0.22) !important;}
+  .alert-banner.urgente{background:linear-gradient(180deg,#FCF1DC,#F8E7C6) !important; border:1px solid rgba(201,151,28,0.3) !important;}
+  .alert-banner .alert-icon{font-size:24px !important;}
+  .alert-banner .alert-title{text-transform:none !important; letter-spacing:0 !important; font-size:16px !important; font-weight:700 !important;}
+  .alert-banner .alert-lines{font-size:14px !important; color:#5E5A52 !important;}
+
+  /* --- Turno: LED verde con aloni che respirano --- */
+  .shift-capsule{border-radius:28px !important; border:1px solid rgba(255,255,255,0.8) !important; background:var(--card) !important; box-shadow:var(--card-shadow); padding:16px 16px 16px 14px !important; gap:16px !important;}
+  .shift-capsule.on{background:linear-gradient(100deg, #EDF6F0, #FFFFFF 55%) !important;}
+  .shift-capsule.paused{background:linear-gradient(100deg, #FBF3E1, #FFFFFF 55%) !important;}
+  .shift-wrap{padding:6px 0 16px !important;}
+  .shift-capsule.expanded{border-radius:28px 28px 0 0 !important;}
+  .shift-capsule .lamp{position:relative; width:70px !important; height:70px !important; border:none !important; background:radial-gradient(circle, rgba(140,140,130,0.18) 0%, transparent 70%) !important; overflow:visible;}
+  .shift-capsule .lamp .dot{width:30px !important; height:30px !important; position:relative; z-index:2;}
+  .shift-capsule.on .lamp{background:radial-gradient(circle, rgba(60,190,110,0.42) 0%, rgba(60,190,110,0.16) 45%, rgba(60,190,110,0) 72%) !important;}
+  .shift-capsule.on .lamp .dot{background:radial-gradient(circle at 35% 35%, #49C27A, #1F8A4C 70%) !important; box-shadow:0 0 0 6px rgba(60,190,110,0.16), 0 0 22px 6px rgba(60,190,110,0.45) !important; animation:none !important;}
+  .shift-capsule.on .lamp::before, .shift-capsule.on .lamp::after{content:""; position:absolute; inset:6px; border-radius:50%; border:1.5px solid rgba(60,190,110,0.35); animation:ledRing 3.2s ease-out infinite;}
+  .shift-capsule.on .lamp::after{animation-delay:1.6s;}
+  @keyframes ledRing{0%{transform:scale(0.55); opacity:0.9;} 100%{transform:scale(1.15); opacity:0;}}
+  .shift-capsule.paused .lamp{background:radial-gradient(circle, rgba(201,151,28,0.35) 0%, rgba(201,151,28,0.1) 50%, transparent 72%) !important;}
+  .shift-capsule.paused .lamp .dot{box-shadow:0 0 18px 4px rgba(201,151,28,0.4) !important;}
+  .shift-capsule .info{border-left:1px solid rgba(120,100,60,0.14); padding-left:16px;}
+  .shift-capsule .status{font-size:15px !important; font-weight:700 !important; letter-spacing:0.06em !important;}
+  .shift-capsule .timer{font-size:clamp(26px, 8.4vw, 34px) !important; font-weight:700 !important; letter-spacing:-0.02em; line-height:1.1; color:#1F1C17 !important;}
+  .shift-capsule .hint{font-size:14px !important; color:#8A8275 !important;}
+  .shift-capsule .chev{width:54px !important; height:54px !important; border-radius:50% !important; border:2px solid var(--gold-ring) !important; background:#fff !important; color:#2A2620 !important; font-size:22px !important; flex-shrink:0; transition:transform .35s var(--spring) !important;}
+  .shift-panel{border-radius:0 0 28px 28px !important; border:1px solid rgba(255,255,255,0.8) !important; border-top:1px solid rgba(120,100,60,0.1) !important; background:#FFFDF8 !important; box-shadow:var(--card-shadow); margin-top:0 !important;}
+  .shift-actions button{border-radius:16px !important;}
+
+  /* --- Striscia posteggi --- */
+  .pst-strip{background:var(--card) !important; border:1px solid rgba(255,255,255,0.8) !important; border-radius:var(--card-radius) !important; box-shadow:var(--card-shadow); padding:16px !important;}
+  .pst-strip.coda{padding:16px !important; row-gap:12px;}
+  .pst-strip.occ{background:linear-gradient(180deg,#FFF7E6,#FDEFD2) !important; border:1px solid rgba(216,154,30,0.35) !important;}
+  .pst-strip .pst-k{font-size:14px !important; letter-spacing:0.05em !important; display:flex; align-items:center; gap:8px;}
+  .pst-strip .pst-k .pst-dot{width:12px; height:12px; border-radius:50%; background:#2FA866; box-shadow:0 0 0 4px rgba(47,168,102,0.16); flex-shrink:0;}
+  .pst-strip .pst-top{display:flex; align-items:center; justify-content:space-between; gap:8px;}
+  .pst-strip .pst-vuoto{font-size:15px; color:#5E5A52; font-weight:500; white-space:nowrap;}
+  .pst-strip .pst-v{font-size:30px !important; letter-spacing:-0.02em; line-height:1.15;}
+  .pst-coda{background:var(--tile) !important; border:1px solid var(--tile-line) !important; border-radius:16px !important; height:56px;}
+  .pst-coda button{height:54px !important; width:38px !important; font-size:24px !important; color:#2A2620 !important;}
+  .pst-coda span{font-size:24px !important;}
+  .pst-btn{height:56px !important; border-radius:16px !important; letter-spacing:0.04em !important;}
+  .pst-btn.esci{background:var(--tile) !important; border:1px solid var(--tile-line) !important; color:#2A2620 !important; font-size:15px !important; padding:0 16px !important;}
+  .pst-btn.occ, .pst-btn.reg{background:linear-gradient(180deg, var(--gold-1), var(--gold-2)) !important; color:#2A1D02 !important; box-shadow:0 8px 18px -8px rgba(200,130,10,0.6), inset 0 1px 0 rgba(255,255,255,0.45); font-size:16px !important;}
+  .pst-btn.reg{background:linear-gradient(180deg,#4CC27E,#23894C) !important; color:#fff !important; box-shadow:0 8px 18px -8px rgba(30,130,70,0.55), inset 0 1px 0 rgba(255,255,255,0.35);}
+  .pst-menu{border-radius:22px !important; border:1px solid rgba(255,255,255,0.8) !important; box-shadow:0 18px 40px -16px rgba(90,64,20,0.3) !important; background:rgba(255,255,255,0.94) !important; -webkit-backdrop-filter:blur(20px); backdrop-filter:blur(20px);}
+  .pst-menu input[type="search"], .pst-menu input[type="text"]{border-radius:14px !important; background:#F6F0E6 !important; border:1px solid transparent !important;}
+
+  /* --- Pulsanti principali --- */
+  .save-btn{border-radius:18px !important; background:linear-gradient(180deg, var(--gold-1), var(--gold-2)) !important; color:#2A1D02 !important; box-shadow:0 10px 22px -10px rgba(200,130,10,0.6), inset 0 1px 0 rgba(255,255,255,0.45); letter-spacing:0.05em !important; font-weight:800 !important;}
+  .save-btn.secondary{background:var(--card) !important; color:#2A2620 !important; border:1px solid rgba(255,255,255,0.8) !important; box-shadow:var(--card-shadow);}
+  .quick-add-row .save-btn{min-height:64px;}
+
+  /* --- Movimenti: riquadri con icona --- */
+  .day-total .num.pos{color:#1F8A4C !important; font-weight:700 !important; letter-spacing:-0.02em;}
+  .corse-stats .stat{background:var(--tile) !important; border:none !important; border-radius:16px !important; padding:12px !important; display:grid !important; grid-template-columns:auto 1fr; grid-template-areas:"ico v" "ico k"; column-gap:10px; align-items:center;}
+  .corse-stats .stat .ico{grid-area:ico; width:26px; height:26px; color:var(--gold-2);}
+  .corse-stats .stat .k{grid-area:k; text-transform:none !important; font-size:13px !important; font-weight:500 !important; color:#7A7368 !important; letter-spacing:0 !important;}
+  .corse-stats .stat .v{grid-area:v; font-size:19px !important; color:#1F1C17 !important; margin:0 !important;}
+  .entry-icon{border-radius:12px !important; background:var(--tile) !important;}
+  .entry-row-content{background:#FFFFFF !important;}
+  .entry-swipe{border-radius:14px;}
+
+  /* --- Barra in basso: vetro --- */
+  .bottom-tabs{background:rgba(255,253,248,0.72) !important; -webkit-backdrop-filter:blur(24px) saturate(180%); backdrop-filter:blur(24px) saturate(180%); border-top:1px solid rgba(255,255,255,0.7) !important; border-radius:26px 26px 0 0; box-shadow:0 -10px 30px -18px rgba(90,64,20,0.3); padding-top:10px !important;}
+  .tabs button{font-size:12px !important; font-weight:600 !important; color:#9A9387 !important;}
+  .tabs button.active{color:#6B4A0C !important; font-weight:700 !important;}
+  .tabs button.active svg{stroke:var(--gold-2) !important;}
+  .tabs button svg{width:25px !important; height:25px !important; stroke-width:1.7 !important;}
+  .altro-popover{border-radius:22px !important; background:rgba(255,253,248,0.9) !important; -webkit-backdrop-filter:blur(24px); backdrop-filter:blur(24px); box-shadow:0 18px 40px -16px rgba(90,64,20,0.35) !important;}
+
+  /* --- Fogli che salgono dal basso, campi e scelte --- */
+  .sheet{border-radius:28px 28px 0 0 !important; border-top:none !important; transition:transform .38s var(--spring) !important;}
+  .overlay{background:rgba(40,30,10,0.32) !important;}
+  .chip{border-radius:14px !important;}
+  .chip.active{box-shadow:0 6px 14px -8px rgba(200,130,10,0.55);}
+  .field input, .field select, .form-row input, .form-row select, .form-row textarea{border-radius:14px !important;}
+  .toast{border-radius:20px !important; background:rgba(33,30,24,0.92) !important; -webkit-backdrop-filter:blur(12px); backdrop-filter:blur(12px);}
+
+  /* --- Risposta immediata al tocco --- */
+  button, .chip, .shift-capsule, .card[role="button"], .entry-row-content, .alert-banner{transition:transform .12s ease-out, background .2s, box-shadow .2s;}
+  button:active, .chip:active, .alert-banner:active{transform:scale(0.97);}
+  .shift-capsule:active{transform:scale(0.985);}
+
+  /* --- Accessibilità: Riduci movimento / Riduci trasparenza / Contrasto --- */
+  @media (prefers-reduced-motion: reduce){
+    .shift-capsule.on .lamp::before, .shift-capsule.on .lamp::after{animation:none; opacity:0.5; transform:none;}
+    button:active, .chip:active, .alert-banner:active, .shift-capsule:active{transform:none;}
+    .sheet{transition:opacity .2s ease !important;}
+    .shift-capsule .chev{transition:none !important;}
+  }
+  @media (prefers-reduced-transparency: reduce){
+    .card, .bottom-tabs, header.top.scrolled, .pst-menu, .altro-popover{background:#FFFDF8 !important; -webkit-backdrop-filter:none !important; backdrop-filter:none !important;}
+  }
+  @media (prefers-contrast: more){
+    .card, .pst-strip, .shift-capsule, .bottom-tabs{border:1px solid #B9A985 !important;}
+  }
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
@@ -691,12 +839,13 @@
 </head>
 <body>
 
+<div class="duomo-bg" aria-hidden="true"><svg viewBox="0 -40 600 340" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMax meet"><defs><mask id="dmM"><rect x="0" y="-40" width="600" height="340" fill="#fff"/><path fill="#000" d="M110 300v-34a17.0 12 0 0 1 34 0v34zM175 300v-40a17.0 12 0 0 1 34 0v40zM277 300v-50a23.0 12 0 0 1 46 0v50zM391 300v-40a17.0 12 0 0 1 34 0v40zM456 300v-34a17.0 12 0 0 1 34 0v34zM120 232h14v-20a7 7 0 0 0 -14 0zM185 232h14v-20a7 7 0 0 0 -14 0zM401 232h14v-20a7 7 0 0 0 -14 0zM466 232h14v-20a7 7 0 0 0 -14 0zM300 200m-14 0a14 14 0 1 0 28 0a14 14 0 1 0 -28 0"/></mask></defs><path fill="currentColor" mask="url(#dmM)" d="M70 215h460v85h-460zM70 215L300 140L530 215zM20 240h50v60h-50zM530 240h50v60h-50zM64.0 168h12v132h-12zM63.0 170L70 150L77.0 170zM68.8 150h2.4v-6h-2.4zM70 141m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M134.0 158h12v142h-12zM133.0 160L140 140L147.0 160zM138.8 140h2.4v-6h-2.4zM140 131m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M199.0 146h12v154h-12zM198.0 148L205 128L212.0 148zM203.8 128h2.4v-6h-2.4zM205 119m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M389.0 146h12v154h-12zM388.0 148L395 128L402.0 148zM393.8 128h2.4v-6h-2.4zM395 119m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M454.0 158h12v142h-12zM453.0 160L460 140L467.0 160zM458.8 140h2.4v-6h-2.4zM460 131m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M524.0 168h12v132h-12zM523.0 170L530 150L537.0 170zM528.8 150h2.4v-6h-2.4zM530 141m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M37.0 166.33333333333334h6v48.66666666666666h-6zM36.0 168.33333333333334L40 148.33333333333334L44.0 168.33333333333334zM38.8 148.33333333333334h2.4v-6h-2.4zM40 139.33333333333334m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M77.0 159.66666666666666h6v55.33333333333334h-6zM76.0 161.66666666666666L80 141.66666666666666L84.0 161.66666666666666zM78.8 141.66666666666666h2.4v-6h-2.4zM80 132.66666666666666m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M117.0 153.0h6v62.0h-6zM116.0 155.0L120 135.0L124.0 155.0zM118.8 135.0h2.4v-6h-2.4zM120 126.0m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M157.0 146.33333333333334h6v68.66666666666666h-6zM156.0 148.33333333333334L160 128.33333333333334L164.0 148.33333333333334zM158.8 128.33333333333334h2.4v-6h-2.4zM160 119.33333333333334m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M197.0 139.66666666666669h6v75.33333333333331h-6zM196.0 141.66666666666669L200 121.66666666666667L204.0 141.66666666666669zM198.8 121.66666666666667h2.4v-6h-2.4zM200 112.66666666666667m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M237.0 133.0h6v82.0h-6zM236.0 135.0L240 115.0L244.0 135.0zM238.8 115.0h2.4v-6h-2.4zM240 106.0m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M357.0 133.0h6v82.0h-6zM356.0 135.0L360 115.0L364.0 135.0zM358.8 115.0h2.4v-6h-2.4zM360 106.0m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M397.0 139.66666666666669h6v75.33333333333331h-6zM396.0 141.66666666666669L400 121.66666666666667L404.0 141.66666666666669zM398.8 121.66666666666667h2.4v-6h-2.4zM400 112.66666666666667m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M437.0 146.33333333333334h6v68.66666666666666h-6zM436.0 148.33333333333334L440 128.33333333333334L444.0 148.33333333333334zM438.8 128.33333333333334h2.4v-6h-2.4zM440 119.33333333333334m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M477.0 153.0h6v62.0h-6zM476.0 155.0L480 135.0L484.0 155.0zM478.8 135.0h2.4v-6h-2.4zM480 126.0m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M517.0 159.66666666666666h6v55.33333333333334h-6zM516.0 161.66666666666666L520 141.66666666666666L524.0 161.66666666666666zM518.8 141.66666666666666h2.4v-6h-2.4zM520 132.66666666666666m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M557.0 166.33333333333334h6v48.66666666666666h-6zM556.0 168.33333333333334L560 148.33333333333334L564.0 168.33333333333334zM558.8 148.33333333333334h2.4v-6h-2.4zM560 139.33333333333334m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M268 110h64v40h-64zM262 112L300 82L338 112zM284 60h32v30h-32zM280 62L300 40L320 62zM296 6h8v40h-8zM293 10L300 -14L307 10zM300 -26m-3 0a3 3 0 1 0 6 0a3 3 0 1 0 -6 0M296 -21h8l2 8h-12zM269.0 82h6v30h-6zM268.0 84L272 64L276.0 84zM270.8 64h2.4v-6h-2.4zM272 55m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M325.0 82h6v30h-6zM324.0 84L328 64L332.0 84zM326.8 64h2.4v-6h-2.4zM328 55m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"/></svg></div>
 <header class="top">
-  <div class="title-row"><h1>Gestionale Taxi</h1><div style="display:flex; gap:8px; align-items:center;"><select class="year-select" id="globalYearSelect"></select><button class="gear-btn" id="gearBtn">⚙</button></div></div>
+  <div class="title-row"><div class="brand"><img src="./apple-touch-icon.png" alt="" onerror="this.style.display='none'"><h1 class="brand-title">Gestionale<br>Taxi</h1></div><div style="display:flex; gap:10px; align-items:center;"><label class="year-pill"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/></svg><select class="year-select" id="globalYearSelect" aria-label="Anno"></select></label><button class="gear-btn" id="gearBtn" aria-label="Impostazioni"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 8.9 19.3a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.54 15a1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.7 8.9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.54a1.7 1.7 0 0 0 1.03-1.56V3a2 2 0 1 1 4 0v.09A1.7 1.7 0 0 0 15.1 4.7a1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.46 9c.26.62.86 1.03 1.54 1.03H21a2 2 0 1 1 0 4h-.09c-.68 0-1.28.41-1.51 1z"/></svg></button></div></div>
   <div class="datenav">
-    <button id="prevDay">‹</button>
+    <button id="prevDay" aria-label="Giorno precedente">‹</button>
     <div class="label" id="dateLabel">—</div>
-    <button id="nextDay">›</button>
+    <button id="nextDay" aria-label="Giorno successivo">›</button>
     <button id="calBtn" aria-label="Calendario"><svg viewBox="0 0 24 24" width="27" height="27" stroke="currentColor" fill="none" stroke-width="1.8"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/></svg></button>
     <div class="today-pill" id="todayPill">oggi</div>
   </div>
@@ -1962,8 +2111,10 @@
   document.getElementById('overlayConfirm').addEventListener('click', (e)=>{ if(e.target.id==='overlayConfirm') closeConfirm(false); });
 
   // ---------- Header ----------
+  window.addEventListener('scroll', ()=>{ const h = document.querySelector('header.top'); if(h) h.classList.toggle('scrolled', window.scrollY > 6); }, { passive:true });
   function renderHeader(){
-    document.getElementById('dateLabel').innerHTML = `${fmtDateLabel(viewDate)} <span class="sub">${fmtDaySub(viewDate)}</span>`;
+    const GIORNI_ESTESI = ['Domenica','Lunedì','Martedì','Mercoledì','Giovedì','Venerdì','Sabato'];
+    document.getElementById('dateLabel').innerHTML = `${fmtDateLabel(viewDate)} <span class="sub">${GIORNI_ESTESI[viewDate.getDay()]}</span>`;
     document.getElementById('todayPill').style.display = isSameDay(viewDate, new Date()) ? 'none' : 'block';
     const ySel = document.getElementById('globalYearSelect');
     const current = viewDate.getFullYear();
@@ -2357,9 +2508,9 @@
     const hasKm = typeof day.kmStart==='number' && typeof day.kmEnd==='number' && day.kmEnd>day.kmStart;
     const km = hasKm ? (day.kmEnd-day.kmStart) : 0;
     const resa = hasKm ? (entrateTot/km) : null;
-    wrap.innerHTML = `<div class="stat"><span class="k">Ore lavorate${day.pauseStart?' (in pausa)':''}</span><span class="v" id="corseOreVal" style="${day.pauseStart?'color:var(--yellow)':''}">—</span></div>
-      <div class="stat"><span class="k">Media oraria</span><span class="v" id="corseAvgVal">—</span></div>
-      <div class="stat"><span class="k">Resa km</span><span class="v">${resa!==null ? fmtMoney(resa)+' €/km' : '—'}</span></div>`;
+    wrap.innerHTML = `<div class="stat"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span class="k">Ore lavorate${day.pauseStart?' (in pausa)':''}</span><span class="v" id="corseOreVal" style="${day.pauseStart?'color:var(--yellow)':''}">—</span></div>
+      <div class="stat"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M5 20v-6M12 20V6M19 20v-9"/></svg><span class="k">Media oraria</span><span class="v" id="corseAvgVal">—</span></div>
+      <div class="stat"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 17h14l-1.5-6.5A2 2 0 0 0 15.6 9H8.4a2 2 0 0 0-1.9 1.5z"/><circle cx="8" cy="17.5" r="1.6"/><circle cx="16" cy="17.5" r="1.6"/></svg><span class="k">Resa km</span><span class="v">${resa!==null ? fmtMoney(resa)+' €/km' : '—'}</span></div>`;
     const oreEl = wrap.querySelector('#corseOreVal');
     const avgEl = wrap.querySelector('#corseAvgVal');
     container.appendChild(wrap);
@@ -3722,6 +3873,20 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
     day.entries.push(corseEntry);
     scanEntry.linkedEntryId = corseEntry.id;
     scanEntry.linkedDayKey = scanEntry.data;
+    // Posteggi: una corsa nuova arrivata da una scansione chiude la corsa in corso, come l'importo a mano.
+    // Solo se la scansione è di oggi e non è più vecchia del momento in cui sono andato in occupato
+    // (così lo scontrino di una corsa precedente non chiude quella che sto facendo adesso).
+    if(pstScanChiudeCorsa(scanEntry)) chiudiCorsaPosteggio(corseEntry);
+  }
+  function pstScanChiudeCorsa(scanEntry){
+    if(!state.settings.posteggiAttivi || scanEntry.data!==dateKey(new Date())) return false;
+    const L = pstLive();
+    if(L.stato!=='occupato') return false;
+    const occ = new Date(L.occupatoAt);
+    const oraOcc = occ.getHours()*60 + occ.getMinutes();
+    const m = /^(\d{1,2}):(\d{2})/.exec(scanEntry.ora||'');
+    const oraScan = m ? (+m[1])*60 + (+m[2]) : null;
+    return oraScan===null || oraScan >= oraOcc - 1;
   }
   // Elimina la voce Corse collegata a una scansione che viene cancellata.
   function removeCorseLinkedToScan(scanEntry){
@@ -4825,6 +4990,8 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
     if(idx>=0) state.scansioni[idx] = entry; else { entry.origine = entry.origine || 'foto'; state.scansioni.push(entry); }
     // Collego/aggiorno la voce gemella in Oggi in base al metodo di pagamento.
     syncScanToCorse(entry);
+    // Scansione nuova con un metodo che non crea la voce in Oggi: la corsa è comunque finita, torno libero.
+    if(!scanEditingId && pstScanChiudeCorsa(entry)) chiudiCorsaPosteggio({});
     await saveState();
     document.getElementById('overlayScan').classList.remove('show');
     if(entry.linkedEntryId){
@@ -6265,7 +6432,7 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
       </div>`;
     } else if(L.stato==='coda'){
       html = `<div class="pst-strip coda">
-        <button class="pst-name" data-a="menu" aria-label="Apri menu posteggi"><span class="pst-k">In coda da ${pstMinDa(L.registratoAt)} min${L.liberoDa?` · a vuoto ${pstMinDa(L.liberoDa)}′`:''}</span><span class="pst-v">${escapeHtml(L.nome||'')} <small>${pstMenuAperto?'▴':'▾'}</small></span></button>
+        <button class="pst-name" data-a="menu" aria-label="Apri menu posteggi"><span class="pst-top"><span class="pst-k"><i class="pst-dot"></i>In coda · ${pstMinDa(L.registratoAt)} min</span>${L.liberoDa?`<span class="pst-vuoto">A vuoto ${pstMinDa(L.liberoDa)}′</span>`:''}</span><span class="pst-v">${escapeHtml(L.nome||'')} <small>${pstMenuAperto?'▴':'▾'}</small></span></button>
         <div class="pst-coda"><button data-a="meno" aria-label="Avanzo in coda">−</button><span>${L.coda||1}°</span><button data-a="piu" aria-label="Indietro in coda">+</button></div>
         <button class="pst-btn esci" data-a="esci" aria-label="Esco dal posteggio senza corsa">Esci</button>
         <button class="pst-btn occ" data-a="occupato">Occupato</button>
