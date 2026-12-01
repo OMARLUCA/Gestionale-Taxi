@@ -1,7 +1,7 @@
 /* Gestionale Taxi — Service Worker
    Alza il numero di versione quando cambi index.html o gli asset,
    così il vecchio cache viene ripulito e i client prendono la nuova versione. */
-const VERSION = 'taxi31-v18';
+const VERSION = 'taxi31-v19';
 const SHELL_CACHE = 'shell-' + VERSION;
 const RUNTIME_CACHE = 'runtime-' + VERSION;
 
@@ -43,11 +43,22 @@ self.addEventListener('fetch', (event) => {
   // continua coi dati locali, com'è già progettata.
   if (url.hostname.endsWith('.supabase.co')) return;
 
-  // Navigazioni (apertura pagina): rete, con fallback all'index in cache se offline.
+  // Navigazioni (apertura pagina): la pagina arriva SUBITO dalla memoria del telefono (così il logo
+  // d'avvio non sparisce e l'app si apre anche con poco segnale) e intanto la riscarico in sottofondo.
+  // Quando carichi una versione nuova e alzi VERSION qui sopra, la vedi dalla riapertura successiva.
   if (req.mode === 'navigate') {
-    event.respondWith(
-      fetch(req).catch(() => caches.match('./index.html'))
-    );
+    event.respondWith((async () => {
+      const cached = await caches.match('./index.html');
+      const rete = fetch(req).then((res) => {
+        if (res && res.status === 200) {
+          const copy = res.clone();
+          caches.open(SHELL_CACHE).then((c) => c.put('./index.html', copy));
+        }
+        return res;
+      });
+      if (cached) { event.waitUntil(rete.catch(() => {})); return cached; }
+      return rete.catch(() => caches.match('./index.html'));
+    })());
     return;
   }
 
