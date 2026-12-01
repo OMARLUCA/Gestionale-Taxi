@@ -959,6 +959,11 @@
     mask-image:linear-gradient(180deg,#000 0%,#000 45%,transparent 100%), linear-gradient(90deg,transparent 0%,#000 30%) !important;}
   .duomo-bg::after{display:none !important;}
   .duomo-bg img{display:block; width:100%; max-width:640px; margin-left:auto; height:auto;}
+
+  /* Fogli dal basso: si chiudono anche trascinandoli giù con il dito (la X resta) */
+  .sheet:not(:has(.sheet-handle))::before{content:""; display:block; width:40px; height:5px; border-radius:3px; background:rgba(60,45,20,0.2); margin:-8px auto 12px;}
+  .sheet.trascina{transition:none !important;}
+  .overlay.trascina{transition:none !important;}
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
@@ -8945,5 +8950,65 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
   }
 </script>
 <!-- build: 2026-08-11 07:05 -->
+
+<script>
+/* Chiudere i fogli trascinandoli verso il basso, come su iPhone.
+   Il foglio segue il dito; se lo trascini abbastanza o con un colpo veloce si chiude con la sua X,
+   altrimenti torna su con un effetto molla. Parte solo se il contenuto del foglio è già in cima. */
+(function(){
+  var riduci = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var st = null;
+  function scorribileSopra(el, sheet){
+    while(el && el !== sheet){ if(el.scrollHeight > el.clientHeight + 2 && el.scrollTop > 0) return true; el = el.parentElement; }
+    return sheet.scrollTop > 0;
+  }
+  document.addEventListener('touchstart', function(e){
+    var sheet = e.target.closest && e.target.closest('.overlay.show .sheet');
+    if(!sheet || e.touches.length !== 1) return;
+    var chiudi = sheet.querySelector('.sheet-head button');
+    if(!chiudi) return;
+    if(e.target.closest('input, textarea, select, [contenteditable]')) return;
+    st = { sheet: sheet, ov: sheet.closest('.overlay'), chiudi: chiudi, y0: e.touches[0].clientY, x0: e.touches[0].clientX, t0: Date.now(), dy: 0, attivo: false, inCima: !scorribileSopra(e.target, sheet), lastY: e.touches[0].clientY, lastT: Date.now(), v: 0 };
+  }, { passive: true });
+  document.addEventListener('touchmove', function(e){
+    if(!st) return;
+    var y = e.touches[0].clientY, dy = y - st.y0, dx = e.touches[0].clientX - st.x0;
+    if(!st.attivo){
+      if(!st.inCima || dy <= 6 || Math.abs(dx) > Math.abs(dy)){ if(Math.abs(dy) > 6 || Math.abs(dx) > 6) st = null; return; }
+      st.attivo = true; st.sheet.classList.add('trascina'); st.ov.classList.add('trascina');
+    }
+    e.preventDefault();
+    var now = Date.now(); st.v = (y - st.lastY) / Math.max(1, now - st.lastT); st.lastY = y; st.lastT = now;
+    st.dy = Math.max(0, dy);
+    st.sheet.style.transform = 'translateY(' + st.dy + 'px)';
+    var h = st.sheet.offsetHeight || 600;
+    st.ov.style.opacity = String(Math.max(0.25, 1 - st.dy / h * 0.8));
+  }, { passive: false });
+  function fine(){
+    if(!st) return;
+    var s = st; st = null;
+    if(!s.attivo) return;
+    s.sheet.classList.remove('trascina'); s.ov.classList.remove('trascina');
+    var h = s.sheet.offsetHeight || 600;
+    var chiudi = s.dy > Math.min(160, h * 0.28) || s.v > 0.6;
+    s.sheet.style.transition = riduci ? 'none' : 'transform .32s cubic-bezier(.2,.9,.25,1)';
+    s.ov.style.transition = 'opacity .25s ease';
+    if(chiudi){
+      s.sheet.style.transform = 'translateY(100%)';
+      s.ov.style.opacity = '0';
+      setTimeout(function(){
+        s.chiudi.click();
+        setTimeout(function(){ s.sheet.style.transform = ''; s.sheet.style.transition = ''; s.ov.style.opacity = ''; s.ov.style.transition = ''; }, 60);
+      }, riduci ? 0 : 220);
+    } else {
+      s.sheet.style.transform = '';
+      s.ov.style.opacity = '';
+      setTimeout(function(){ s.sheet.style.transition = ''; s.ov.style.transition = ''; }, 340);
+    }
+  }
+  document.addEventListener('touchend', fine, { passive: true });
+  document.addEventListener('touchcancel', fine, { passive: true });
+})();
+</script>
 </body>
 </html>
