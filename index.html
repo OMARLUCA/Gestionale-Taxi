@@ -1433,8 +1433,8 @@
     <div class="subnote" id="loginIntro" style="font-size:12.5px; color:var(--ink-muted); margin:-6px 0 16px; line-height:1.5;">
       Inserisci le tue credenziali per aprire il tuo registro. I dati restano separati per ogni account.
     </div>
-    <div class="form-row"><label>Email</label><input type="email" id="loginEmail" autocomplete="username" placeholder="tua@email.it"></div>
-    <div class="form-row" id="loginPwRow"><label>Password</label><input type="password" id="loginPassword" autocomplete="current-password" placeholder="••••••••"></div>
+    <div class="form-row"><label>Email</label><input type="email" id="loginEmail" autocomplete="username" disabled placeholder="tua@email.it"></div>
+    <div class="form-row" id="loginPwRow"><label>Password</label><input type="password" id="loginPassword" autocomplete="current-password" disabled placeholder="••••••••"></div>
     <div id="loginPwShowRow" style="margin:-6px 0 12px; font-size:12.5px;">
       <label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer; color:var(--ink-muted);">
         <input type="checkbox" id="loginPwShow"> Mostra password
@@ -1461,8 +1461,8 @@
     <div class="subnote" style="font-size:12.5px; color:var(--ink-muted); margin:-6px 0 16px; line-height:1.5;">
       Scegli una nuova password per il tuo account.
     </div>
-    <div class="form-row"><label>Nuova password</label><input type="password" id="npPassword" autocomplete="new-password" placeholder="••••••••"></div>
-    <div class="form-row"><label>Ripeti password</label><input type="password" id="npPassword2" autocomplete="new-password" placeholder="••••••••"></div>
+    <div class="form-row"><label>Nuova password</label><input type="password" id="npPassword" autocomplete="new-password" disabled placeholder="••••••••"></div>
+    <div class="form-row"><label>Ripeti password</label><input type="password" id="npPassword2" autocomplete="new-password" disabled placeholder="••••••••"></div>
     <div style="margin:-6px 0 12px; font-size:12.5px;">
       <label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer; color:var(--ink-muted);">
         <input type="checkbox" id="npPwShow"> Mostra password
@@ -1710,13 +1710,18 @@
       : 'Inserisci le tue credenziali per aprire il tuo registro. I dati restano separati per ogni account.';
     loginError(''); loginNote('');
   }
+  // I campi email/password restano disattivati finché la schermata di accesso non è visibile:
+  // altrimenti l'iPhone li vede nella pagina e propone "Accedi con la password salvata" a ogni apertura.
+  function campiAccesso(ids, attivi){ ids.forEach(id=>{ const el = document.getElementById(id); if(el) el.disabled = !attivi; }); }
   function showLogin(){
     const ov = document.getElementById('overlayLogin');
+    campiAccesso(['loginEmail','loginPassword'], true);
     if(ov) ov.classList.add('show');
   }
   function hideLogin(){
     const ov = document.getElementById('overlayLogin');
     if(ov) ov.classList.remove('show');
+    campiAccesso(['loginEmail','loginPassword'], false);
   }
   function loginError(msg){
     const el = document.getElementById('loginError');
@@ -1767,6 +1772,7 @@
   function showNewPass(){
     hideLogin();
     const ov = document.getElementById('overlayNewPass');
+    campiAccesso(['npPassword','npPassword2'], true);
     if(ov) ov.classList.add('show');
   }
   async function doSetNewPassword(){
