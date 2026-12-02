@@ -6383,9 +6383,9 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
       attesaPersaMin: g.attesaPersaMin + minCoda,
       spostDa: new Date(quando).toISOString(), spostPos: p ? { lat:p.lat, lng:p.lng } : g.spostPos }));
   }
-  // Se sono in coda e la posizione è fuori dall'area del posteggio (con 200 m di margine per gli errori
-  // del GPS) per due controlli di fila ad almeno 25 secondi, esco in automatico. L'ora di uscita è quella
-  // del primo controllo in cui ero già fuori.
+  // Se sono in coda e sono fuori dall'area del posteggio di almeno 40 m (tolto l'errore del GPS)
+  // per due controlli di fila ad almeno 8 secondi, esco in automatico. Controllo ogni 10 secondi,
+  // su qualsiasi pagina dell'app. L'ora di uscita è quella del primo controllo in cui ero già fuori.
   let pstFuoriDa = null, pstChiedendo = false;
   async function pstControllaUscita(){
     const L = pstLive();
@@ -6393,9 +6393,10 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
     const p = (state.posteggi||[]).find(x=>x.id===L.postId);
     if(!p || (pstPos.acc && pstPos.acc > 100)) return;
     const d = pstDistanza(pstPos, p);
-    if(d <= (p.raggio||100) + 200){ pstFuoriDa = null; return; }
+    const errore = Math.min(pstPos.acc || 0, 50);
+    if(d - errore <= (p.raggio||100) + 40){ pstFuoriDa = null; return; }
     if(!pstFuoriDa || pstFuoriDa.postId!==L.postId){ pstFuoriDa = { at: pstPos.at, postId: L.postId }; return; }
-    if(pstPos.at - pstFuoriDa.at < 25000) return;
+    if(pstPos.at - pstFuoriDa.at < 8000) return;
     const quando = Math.max(pstFuoriDa.at, new Date(L.registratoAt).getTime());
     pstFuoriDa = null;
     pstMenuAperto = false;
@@ -6796,8 +6797,12 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
     pstDisegna();
     const st = pstLive().stato;
     if(st==='libero' && (!pstPos || Date.now()-pstPos.at > 25000)) pstLocalizza(ok=>{ if(ok) pstDisegna(); }, true);
-    if(st==='coda') pstLocalizza(ok=>{ if(ok) pstControllaUscita(); }, true);
   }, 30000);
+  // In coda: controllo la posizione ogni 10 secondi, su qualsiasi pagina, finché l'app è aperta.
+  setInterval(()=>{
+    if(!state.settings || !state.settings.posteggiAttivi || document.visibilityState!=='visible') return;
+    if(pstLive().stato==='coda') pstLocalizza(ok=>{ if(ok) pstControllaUscita(); }, true);
+  }, 10000);
   // Quando riapro l'app (torna in primo piano) aggiorno subito la posizione.
   document.addEventListener('visibilitychange', ()=>{
     if(document.visibilityState!=='visible' || !pstWrap || !pstWrap.isConnected) return;
