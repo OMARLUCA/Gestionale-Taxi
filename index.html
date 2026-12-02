@@ -9051,5 +9051,21 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
   document.addEventListener('touchcancel', function(){ g = null; }, { passive: true });
 })();
 </script>
+
+<script>
+/* Rientrando nell'app (dopo esserne usciti almeno 5 secondi) la pagina riparte dall'alto, dal Duomo.
+   Non si muove se un foglio è aperto o se si stava scrivendo in un campo. */
+(function(){
+  var uscitaAlle = 0;
+  document.addEventListener('visibilitychange', function(){
+    if(document.visibilityState === 'hidden'){ uscitaAlle = Date.now(); return; }
+    if(!uscitaAlle || Date.now() - uscitaAlle < 5000) return;
+    if(document.querySelector('.overlay.show, .altro-popover.show')) return;
+    var a = document.activeElement;
+    if(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return;
+    window.scrollTo(0, 0);
+  });
+})();
+</script>
 </body>
 </html>
