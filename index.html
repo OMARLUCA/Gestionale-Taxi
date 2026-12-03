@@ -1383,6 +1383,8 @@
     <div class="settings-section" id="accountSection" style="display:none;">
       <h4>Account</h4>
       <div class="subnote" id="accountEmail" style="margin:0 0 12px;"></div>
+      <div id="cloudCheckBox" style="border-radius:14px; padding:12px 14px; margin:0 0 12px; background:var(--surface-2); border:1px solid var(--border); font-size:14px; line-height:1.45; color:var(--ink);"></div>
+      <button class="save-btn" id="cloudCheckBtn" style="background:var(--surface-2); color:var(--ink); border:1px solid var(--border); margin-bottom:12px;">Controlla di nuovo</button>
       <button class="save-btn" id="logoutBtn" style="background:var(--surface-2); color:var(--red); border:1px solid var(--red-line);">Esci dall'account</button>
     </div>
 
@@ -1696,6 +1698,68 @@
     });
     return recuperate;
   }
+  // ---- CONTROLLO CLOUD ----
+  // Scarica la copia salvata su Supabase e la confronta con quella del telefono, voce per voce.
+  function contaRegistro(d){
+    const ids = new Set(); let giorni = 0;
+    Object.values((d && d.days) || {}).forEach(g=>{ giorni++; (g && g.entries || []).forEach(e=>{ if(e && e.id) ids.add(e.id); }); });
+    return { giorni, ids };
+  }
+  function fmtQuando(iso){
+    if(!iso) return '—';
+    const d = new Date(iso), oggi = new Date();
+    const hm = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    if(d.toDateString() === oggi.toDateString()) return `oggi alle ${hm}`;
+    return `${pad(d.getDate())}/${pad(d.getMonth()+1)}/${d.getFullYear()} alle ${hm}`;
+  }
+  async function controlloCloud(azione){
+    const box = document.getElementById('cloudCheckBox'); if(!box) return;
+    const colore = (bg, line)=>{ box.style.background = bg; box.style.borderColor = line; };
+    colore('var(--surface-2)', 'var(--border)');
+    box.innerHTML = 'Controllo il cloud…';
+    if(!cloudOn() || !currentUser){ box.textContent = 'Non sei collegato al cloud.'; return; }
+    if(!navigator.onLine){ box.textContent = 'Sei offline: il controllo si può fare solo con internet.'; return; }
+    try{
+      if(azione === 'salva'){ clearTimeout(cloudTimer); for(let i=0; i<20 && cloudBusy; i++) await new Promise(r=>setTimeout(r,250)); await cloudPush(false); }
+      const { data: riga, error } = await sb.from('registro').select('data, updated_at').eq('user_id', currentUser.id).maybeSingle();
+      if(error) throw error;
+      if(azione === 'recupera' && riga && riga.data){
+        const n = recuperaDaCloud(riga.data);
+        try{ await window.storage.set(storageKey(), JSON.stringify(state), false); }catch(_){}
+        try{ renderMain(); }catch(_){}
+        showToast(n ? `Recuperati ${n} dati dal cloud` : 'Niente da recuperare');
+        return controlloCloud();
+      }
+      const cl = contaRegistro(riga && riga.data);
+      const lo = contaRegistro(state);
+      const elim = new Set([...(state.vociEliminate||[]), ...((riga && riga.data && riga.data.vociEliminate)||[])]);
+      const soloQui = [...lo.ids].filter(id=> !cl.ids.has(id)).length;
+      const soloCloud = [...cl.ids].filter(id=> !lo.ids.has(id) && !elim.has(id)).length;
+      const quando = fmtQuando(riga && riga.updated_at);
+      const riepilogo = `Nel cloud: <b>${cl.giorni}</b> giorni, <b>${cl.ids.size}</b> corse e spese.<br>Su questo telefono: <b>${lo.giorni}</b> giorni, <b>${lo.ids.size}</b> corse e spese.<br>Ultimo salvataggio: <b>${quando}</b>.`;
+      if(!riga){
+        colore('var(--red-soft)', 'var(--red-line)');
+        box.innerHTML = `<b style="color:var(--red);">⚠ Nel cloud non c'è ancora niente di tuo.</b><br>${riepilogo}<br><button class="save-btn" data-cc="salva" style="margin-top:10px;">Salva ora nel cloud</button>`;
+      } else if(soloQui === 0 && soloCloud === 0){
+        colore('var(--green-soft, #E3F1E6)', 'var(--green-line, #9CCBA6)');
+        box.innerHTML = `<b style="color:var(--green, #1E7B3A);">✓ Tutto salvato nel cloud.</b><br>${riepilogo}`;
+      } else {
+        colore('var(--red-soft)', 'var(--red-line)');
+        let msg = `<b style="color:var(--red);">⚠ Il telefono e il cloud non coincidono.</b><br>${riepilogo}`;
+        if(soloQui) msg += `<br><br><b>${soloQui}</b> voci sono solo su questo telefono, non ancora nel cloud.<button class="save-btn" data-cc="salva" style="margin-top:8px;">Salva ora nel cloud</button>`;
+        if(soloCloud) msg += `<br><br><b>${soloCloud}</b> voci sono nel cloud ma mancano su questo telefono.<button class="save-btn" data-cc="recupera" style="margin-top:8px;">Recupera dal cloud</button>`;
+        box.innerHTML = msg;
+      }
+    }catch(e){
+      colore('var(--red-soft)', 'var(--red-line)');
+      box.innerHTML = `<b style="color:var(--red);">⚠ Non riesco a leggere il cloud.</b><br>${String((e && e.message) || e)}`;
+    }
+  }
+  document.addEventListener('click', e=>{
+    const b = e.target.closest && e.target.closest('[data-cc]');
+    if(b){ e.preventDefault(); b.disabled = true; b.textContent = 'Attendi…'; controlloCloud(b.dataset.cc); }
+    if(e.target && e.target.id === 'cloudCheckBtn'){ e.preventDefault(); controlloCloud(); }
+  });
   async function cloudPull(){
     if(!cloudOn() || !currentUser) return;
     try{
@@ -4147,11 +4211,9 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
         renderMain();
       });
     } else {
-      box.innerHTML = `<button class="save-btn" id="segnaPagataBtn" style="background:var(--surface-2); color:var(--ink); border:1px solid var(--border);">💰 Segna come pagata…</button>`;
-      document.getElementById('segnaPagataBtn').addEventListener('click', ()=>{
-        if(!entry._id){ showToast('Salva prima la corsa'); return; }
-        openPagamentoCreateSheet([entry._id]);
-      });
+      // Niente tasto "Segna come pagata" qui: si toccava per sbaglio. I pagamenti si creano
+      // dall'elenco delle scansioni, selezionando le corse.
+      box.innerHTML = '';
     }
   }
 
@@ -7989,6 +8051,7 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
     if(cloudOn() && currentUser){
       document.getElementById('accountEmail').textContent = 'Accesso come ' + (currentUser.email || '—');
       accSec.style.display = '';
+      controlloCloud();
     } else {
       accSec.style.display = 'none';
     }
