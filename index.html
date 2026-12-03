@@ -11,7 +11,7 @@
 <meta name="theme-color" content="#F3EFE4">
 <title>Gestionale Taxi</title>
 <link rel="manifest" href="./manifest.webmanifest">
-<link rel="apple-touch-icon" href="./apple-touch-icon.png">
+<link rel="apple-touch-icon" href="./apple-touch-icon.png?v=2">
 <!-- Schermate d'avvio dell'iPhone (mostrate da iOS prima che la pagina parta): file avvio-*.jpg accanto a index.html -->
 <link rel="apple-touch-startup-image" href="./avvio-1320x2868.jpg" media="(device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
 <link rel="apple-touch-startup-image" href="./avvio-1206x2622.jpg" media="(device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
@@ -24,7 +24,7 @@
 <link rel="apple-touch-startup-image" href="./avvio-828x1792.jpg" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
 <link rel="apple-touch-startup-image" href="./avvio-1242x2208.jpg" media="(device-width: 414px) and (device-height: 736px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
 <link rel="apple-touch-startup-image" href="./avvio-750x1334.jpg" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
-<link rel="icon" type="image/png" href="./favicon-32.png">
+<link rel="icon" type="image/png" href="./favicon-32.png?v=2">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
@@ -1614,13 +1614,17 @@
     // "entries" di ogni giorno per id, e recupero i campi turno/km solo se nel giorno vincente mancano.
     const localDays = localSnapshot.days || {};
     if(!target.days) target.days = {};
+    const _vociX = new Set([...(target.vociEliminate||[]), ...(localSnapshot.vociEliminate||[])]);
+    const _giorniX = new Set([...(target.giorniEliminati||[]), ...(localSnapshot.giorniEliminati||[])]);
+    target.vociEliminate = Array.from(_vociX); target.giorniEliminati = Array.from(_giorniX);
+    Object.keys(target.days).forEach(k=>{ const d = target.days[k]; if(d && d.entries) d.entries = d.entries.filter(e=> !(e && _vociX.has(e.id))); });
     Object.keys(localDays).forEach(k=>{
       const localDay = localDays[k];
-      if(!target.days[k]){ target.days[k] = localDay; return; }
+      if(!target.days[k]){ if(!_giorniX.has(k) || (localDay.entries||[]).length){ localDay.entries = (localDay.entries||[]).filter(e=> e && !_vociX.has(e.id)); target.days[k] = localDay; } return; }
       const t = target.days[k];
       if(!t.entries) t.entries = [];
       const ids = new Set(t.entries.map(e=>e && e.id));
-      (localDay.entries||[]).forEach(e=>{ if(e && !ids.has(e.id)){ t.entries.push(e); ids.add(e.id); } });
+      (localDay.entries||[]).forEach(e=>{ if(e && !ids.has(e.id) && !_vociX.has(e.id)){ t.entries.push(e); ids.add(e.id); } });
       // Campi singoli (orari, pause, km): non esiste un modo di "unirli", uno dei due deve vincere.
       // Vince quello modificato più di recente, in base al timbro del giorno. Senza questo confronto
       // vinceva sempre il cloud, e una correzione appena fatta a mano (tipico caso dei km) veniva
@@ -1639,6 +1643,58 @@
         });
       }
     });
+  }
+  // ---- PROTEZIONE DATI ----
+  // Ogni corsa/spesa o giorno eliminato APPOSTA finisce in un elenco. Così, quando unisco la copia del
+  // telefono con quella del cloud, quello che manca da una parte e non è in elenco viene recuperato,
+  // invece di sparire. Una copia incompleta (telefono reinstallato, versione vecchia) non può più
+  // cancellare dati dal cloud.
+  function segnaVociEliminate(ids){
+    const set = new Set(state.vociEliminate||[]);
+    ids.forEach(id=>{ if(id) set.add(id); });
+    state.vociEliminate = Array.from(set);
+  }
+  function segnaGiornoEliminato(k){
+    const d = state.days[k];
+    if(d && d.entries) segnaVociEliminate(d.entries.map(e=>e && e.id));
+    const set = new Set(state.giorniEliminati||[]); set.add(k); state.giorniEliminati = Array.from(set);
+  }
+  // Recupera nel mio stato i giorni e le voci che sono nel cloud ma non qui (e non eliminati apposta).
+  // Toglie anche qui ciò che è stato eliminato apposta da un altro dispositivo. Ritorna quante cose ha recuperato.
+  function recuperaDaCloud(remote){
+    if(!remote || !remote.days) return 0;
+    const vociX = new Set([...(state.vociEliminate||[]), ...(remote.vociEliminate||[])]);
+    const giorniX = new Set([...(state.giorniEliminati||[]), ...(remote.giorniEliminati||[])]);
+    state.vociEliminate = Array.from(vociX);
+    state.giorniEliminati = Array.from(giorniX);
+    if(!state.days) state.days = {};
+    // Eliminazioni fatte da un altro dispositivo
+    Object.keys(state.days).forEach(k=>{
+      const d = state.days[k];
+      if(d && d.entries) d.entries = d.entries.filter(e=> !(e && vociX.has(e.id)));
+    });
+    // Tutte le voci che ho già, in qualunque giorno (una corsa spostata di giorno non va duplicata)
+    const ho = new Set();
+    Object.values(state.days).forEach(d=> (d && d.entries || []).forEach(e=>{ if(e) ho.add(e.id); }));
+    let recuperate = 0;
+    Object.keys(remote.days).forEach(k=>{
+      const rd = remote.days[k]; if(!rd) return;
+      if(!state.days[k]){
+        if(giorniX.has(k)) return;
+        const copia = JSON.parse(JSON.stringify(rd));
+        copia.entries = (copia.entries||[]).filter(e=> e && !vociX.has(e.id) && !ho.has(e.id));
+        copia.entries.forEach(e=> ho.add(e.id));
+        state.days[k] = copia;
+        recuperate += 1 + copia.entries.length;
+        return;
+      }
+      const ld = state.days[k];
+      if(!ld.entries) ld.entries = [];
+      (rd.entries||[]).forEach(e=>{
+        if(e && !vociX.has(e.id) && !ho.has(e.id)){ ld.entries.push(JSON.parse(JSON.stringify(e))); ho.add(e.id); recuperate++; }
+      });
+    });
+    return recuperate;
   }
   async function cloudPull(){
     if(!cloudOn() || !currentUser) return;
@@ -1714,7 +1770,9 @@
       try{
         const { data: riga, error: errLettura } = await sb.from('registro').select('data')
           .eq('user_id', currentUser.id).maybeSingle();
-        if(!errLettura && riga && riga.data && unisciCampiGiorniDaCloud(riga.data) > 0){
+        const recuperate = (!errLettura && riga && riga.data) ? recuperaDaCloud(riga.data) : 0;
+        if(recuperate > 0) showToast(`Recuperati dal cloud ${recuperate} dati che mancavano su questo telefono`);
+        if(!errLettura && riga && riga.data && (unisciCampiGiorniDaCloud(riga.data) > 0 || recuperate > 0)){
           try{ await window.storage.set(storageKey(), JSON.stringify(state), false); }catch(_){}
           const scrivendo = document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
           if(!scrivendo && typeof renderMain==='function') renderMain();
@@ -2047,7 +2105,7 @@
   };
 
   // ---------- State ----------
-  let state = { days: {}, months: {}, years: {}, deadlines: [], reports: [], scansioni: [], eventi: {}, pagamenti: [], speseRicorrenti: [], corrispettiviGenerati: [], invii: [], posteggi: [], posteggioLive: null, settings: JSON.parse(JSON.stringify(DEFAULT_SETTINGS)) };
+  let state = { days: {}, months: {}, years: {}, deadlines: [], reports: [], scansioni: [], eventi: {}, pagamenti: [], speseRicorrenti: [], corrispettiviGenerati: [], invii: [], posteggi: [], posteggioLive: null, vociEliminate: [], giorniEliminati: [], settings: JSON.parse(JSON.stringify(DEFAULT_SETTINGS)) };
   let viewDate = new Date(); viewDate.setHours(0,0,0,0);
   let activeTab = 'oggi';
   let riepilogoMonth = new Date(); riepilogoMonth.setDate(1);
@@ -2128,6 +2186,8 @@
     state.posteggioLive = parsed.posteggioLive || null;
     state.posteggiEliminati = parsed.posteggiEliminati || [];
     state.posteggiNomi = parsed.posteggiNomi || {};
+    state.vociEliminate = parsed.vociEliminate || [];
+    state.giorniEliminati = parsed.giorniEliminati || [];
     state.updatedAt = parsed.updatedAt || null;
     state.settings = Object.assign(JSON.parse(JSON.stringify(DEFAULT_SETTINGS)), parsed.settings || {});
     state.settings.tracciato = Object.assign({}, DEFAULT_SETTINGS.tracciato, (parsed.settings && parsed.settings.tracciato) || {});
@@ -2932,6 +2992,7 @@
       const label = `${viewDate.getDate()} ${MESI_FULL[viewDate.getMonth()]} ${viewDate.getFullYear()}`;
       const ok = await askConfirm('Cancella giorno', `Vuoi cancellare definitivamente tutti i dati del ${label}? Corse, spese, orari e km andranno persi e il giorno non risulterà più lavorato da nessuna parte. Non si può annullare.`, 'Cancella');
       if(!ok) return;
+      segnaGiornoEliminato(dayKey);
       delete state.days[dayKey];
       await saveState();
       showToast('Giorno cancellato');
@@ -3212,6 +3273,7 @@
         const ok = await askConfirm('Eliminare la voce?', `Stai per eliminare ${descr}. L\'operazione non è reversibile.`, 'Elimina');
         if(!ok) return;
         if(en && en.linkedScanId) unlinkCorseFromScan(en);
+        segnaVociEliminate([id]);
         d.entries = d.entries.filter(e=>e.id!==id);
         await saveState(); renderMain();
       });
@@ -4039,7 +4101,7 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
   function removeCorseLinkedToScan(scanEntry){
     if(!scanEntry.linkedEntryId || !scanEntry.linkedDayKey) return;
     const day = state.days[scanEntry.linkedDayKey];
-    if(day) day.entries = day.entries.filter(e=>e.id!==scanEntry.linkedEntryId);
+    if(day){ segnaVociEliminate([scanEntry.linkedEntryId]); day.entries = day.entries.filter(e=>e.id!==scanEntry.linkedEntryId); }
   }
   // Cerca una corsa già inserita a mano da Oggi (non ancora confermata da una foto) che potrebbe
   // essere la stessa di questa nuova scansione: stesso giorno, stesso metodo, stesso importo.
@@ -7887,6 +7949,7 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
         const day = state.days[dayKey];
         if(!day.entries) return;
         const prima = day.entries.length;
+        segnaVociEliminate(day.entries.filter(e=>doppioniSelezionati.has(e.id)).map(e=>e.id));
         day.entries = day.entries.filter(e=>!doppioniSelezionati.has(e.id));
         rimosse += prima - day.entries.length;
       });
