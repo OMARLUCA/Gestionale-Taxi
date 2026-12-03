@@ -1,7 +1,7 @@
 /* Gestionale Taxi — Service Worker
    Alza il numero di versione quando cambi index.html o gli asset,
    così il vecchio cache viene ripulito e i client prendono la nuova versione. */
-const VERSION = 'taxi31-v27';
+const VERSION = 'taxi31-v28';
 const SHELL_CACHE = 'shell-' + VERSION;
 const RUNTIME_CACHE = 'runtime-' + VERSION;
 
@@ -19,7 +19,7 @@ const SHELL = [
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(SHELL_CACHE)
-      .then((c) => c.addAll(SHELL))
+      .then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' }))))  // sempre dal server, mai dalla memoria del browser
       .then(() => self.skipWaiting())
   );
 });
@@ -49,7 +49,7 @@ self.addEventListener('fetch', (event) => {
   if (req.mode === 'navigate') {
     event.respondWith((async () => {
       const cached = await caches.match('./index.html');
-      const rete = fetch(req).then((res) => {
+      const rete = fetch(req.url, { cache: 'no-cache', credentials: 'same-origin' }).then((res) => {
         if (res && res.status === 200) {
           const copy = res.clone();
           caches.open(SHELL_CACHE).then((c) => c.put('./index.html', copy));
