@@ -6288,7 +6288,7 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
   //   corsaMin, avvicinamentoMin, inStrada }. L'attesa conta da quando mi registro in coda,
   //   NON da quando torno libero: il tempo per arrivare al posteggio è a parte (avvicinamento).
   let pstModificaId = null;
-  let pstWrap = null, pstMenuAperto = false, pstModo = 'lista', pstRaggioNuovo = 100, pstCodaBozza = 1;
+  let pstWrap = null, pstMenuAperto = false, pstModo = 'lista', pstRaggioNuovo = 100, pstCodaBozza = 1, pstOrariAperto = false;
   let pstPos = null, pstLocalizzando = false;
 
   // ---------- Elenco posteggi in comune (tabella Supabase posteggi_comuni) ----------
@@ -6489,7 +6489,7 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
     const g = pstGiro(L);
     const tratto = g.spostPos ? Math.round(pstDistanza(g.spostPos, p)) : null;
     pstSalvaLive(Object.assign(g, { stato:'coda', postId:p.id, nome:pstNome(p), coda: Math.max(1, coda||1), codaIniziale: Math.max(1, coda||1),
-      registratoAt: new Date().toISOString(),
+      registratoAt: new Date().toISOString(), registratoTocco: new Date().toISOString(),
       avvicinamentoMin: g.spostDa ? pstMinDa(g.spostDa) : null,
       distanzaM: tratto, distTotM: g.distTotM + (tratto||0) }));
   }
@@ -6567,14 +6567,14 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
   function pstDisegna(){
     if(!pstWrap || !pstWrap.isConnected) return;
     // Mentre scrivo nella ricerca non ridisegno, se no perderei il cursore.
-    if(document.activeElement && document.activeElement.id==='pstCerca') return;
+    if(document.activeElement && (document.activeElement.id==='pstCerca' || document.activeElement.classList.contains('pst-ora'))) return;
     const L = pstLive();
     const v = pstVicino();
     let html = '';
     if(L.stato==='occupato'){
       const titolo = L.registratoAt ? `${escapeHtml(L.nome||'')}` : (L.nome ? `Per strada <small>· zona ${escapeHtml(L.nome)}</small>` : 'Presa per strada');
       html = `<div class="pst-strip occ">
-        <div class="pst-name" style="cursor:default;"><span class="pst-k">Occupato da ${pstMinDa(L.occupatoAt)} min</span><span class="pst-v">${titolo}</span></div>
+        <button class="pst-name" data-a="orari" aria-label="Correggi gli orari"><span class="pst-k" style="white-space:nowrap;">Occupato · ${pstMinDa(L.occupatoAt)} min</span><span class="pst-v">${titolo} <small>${pstOrariAperto?'▴':'▾'}</small></span></button>
         <button class="pst-btn ghost" data-a="annulla" aria-label="Annulla: occupato premuto per sbaglio">annulla</button>
         <button class="pst-btn" data-a="bidone" style="background:var(--surface); border:1px solid var(--red-line); color:var(--red);">Bidone</button>
       </div>`;
@@ -6606,11 +6606,55 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
         <button class="pst-btn occ" data-a="occupato">Occupato</button>
       </div>`;
     }
+    if(L.stato==='occupato' && pstOrariAperto) html += `<div class="pst-menu">${pstOrariHtml(L)}</div>`;
+    if(L.stato!=='occupato') pstOrariAperto = false;
     if(pstMenuAperto && L.stato!=='occupato') html += pstMenuHtml(L, v);
     pstWrap.innerHTML = html;
     pstWrap.querySelectorAll('[data-a]').forEach(b=> b.addEventListener('click', ()=> pstAzione(b.dataset.a, b)));
     const cerca = document.getElementById('pstCerca');
     if(cerca){ cerca.addEventListener('input', ()=>{ pstFiltro = cerca.value; pstApplicaFiltro(); }); pstApplicaFiltro(); }
+  }
+  function pstHM(iso){ const d = new Date(iso); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; }
+  // "HH:MM" -> data: oggi, o ieri se l'ora è ancora nel futuro (turno a cavallo della mezzanotte).
+  function pstDaHM(hm){
+    const m = /^(\d{1,2}):(\d{2})$/.exec(String(hm||'').trim()); if(!m) return null;
+    const d = new Date(); d.setHours(+m[1], +m[2], 0, 0);
+    if(d.getTime() > Date.now() + 60000) d.setDate(d.getDate()-1);
+    return d;
+  }
+  function pstOrariHtml(L){
+    const campo = (id, iso, etich) => `<label style="display:flex; align-items:center; justify-content:space-between; gap:10px; font-size:14px; color:var(--ink);">${etich}
+      <input type="time" class="pst-ora" id="${id}" value="${pstHM(iso)}" style="width:auto; flex:0 0 auto; font-size:17px; padding:6px 10px; border-radius:10px; border:1px solid var(--border); background:var(--surface-2); color:var(--ink);"></label>`;
+    return `<div class="pst-form">
+      <div class="pst-mh" style="padding:0;">Ti sei registrato tardi? Correggi l'ora</div>
+      ${L.registratoAt ? campo('pstOraArrivo', L.registratoAt, 'Arrivato al posteggio alle') : ''}
+      ${L.stato==='occupato' ? campo('pstOraOcc', L.occupatoAt, 'Occupato dalle') : ''}
+      <div class="riga"><button data-a="salvaorari" style="background:var(--blue); border:none; color:#fff;">Salva orario</button></div>
+    </div>`;
+  }
+  async function pstSalvaOrari(){
+    const L = pstLive();
+    const ora = Date.now();
+    const nuovo = {};
+    const ia = document.getElementById('pstOraArrivo'), io = document.getElementById('pstOraOcc');
+    if(ia){ const d = pstDaHM(ia.value); if(!d){ showToast('Ora di arrivo non valida'); return; } nuovo.registratoAt = d.getTime(); }
+    if(io){ const d = pstDaHM(io.value); if(!d){ showToast('Ora di occupato non valida'); return; } nuovo.occupatoAt = d.getTime(); }
+    const arr = nuovo.registratoAt, occ = nuovo.occupatoAt;
+    if(arr!=null && ora - arr > 8*3600000){ showToast('Massimo 8 ore indietro'); return; }
+    if(arr!=null && occ!=null && occ < arr){ showToast("L'occupato non può essere prima dell'arrivo"); return; }
+    if(occ!=null && occ > ora){ showToast("L'ora non può essere nel futuro"); return; }
+    const agg = { orarioCorretto:true };
+    if(arr!=null){
+      agg.registratoAt = new Date(arr).toISOString();
+      // Il tragitto fino al posteggio finisce quando sono arrivato davvero.
+      const parti = L.spostDa || L.liberoDa;
+      if(parti) agg.avvicinamentoMin = Math.max(0, Math.round((arr - new Date(parti).getTime())/60000));
+    }
+    if(occ!=null) agg.occupatoAt = new Date(occ).toISOString();
+    if(document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    pstOrariAperto = false; pstMenuAperto = false;
+    await pstSalvaLive(Object.assign({}, L, agg));
+    showToast('Orario corretto');
   }
   function pstMenuHtml(L, v){
     const lista = (state.posteggi||[]).map(p=>({ p, d: pstPos ? pstDistanza(pstPos, p) : null, s: pstStats(p.id) }));
@@ -6652,6 +6696,7 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
         <button class="pst-act muted" data-a="gestisci" data-pid="${x.p.id}" aria-label="Modifica ${escapeHtml(pstNome(x.p))}" style="padding:10px 8px; flex-shrink:0;">Modifica</button></div>`;
     }).join('');
     return `<div class="pst-menu">
+      ${L.stato==='coda' ? pstOrariHtml(L) + '<div class="pst-sep"></div>' : ''}
       <button class="pst-act" data-a="nuovo">+ Salva qui un nuovo posteggio</button>
       <div class="pst-sep"></div>
       <div class="pst-mh">Posteggi (A–Z)</div>
@@ -6669,10 +6714,12 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
       // Nei primi 2 minuti è una correzione della posizione di partenza; dopo scalo solo la posizione attuale
       // (nelle statistiche resta quella in cui mi sono registrato).
       const c = Math.max(1, (L.coda||1) + (a==='piu'?1:-1));
-      const correzione = (pstMinDa(L.registratoAt)||0) < 2;
+      const correzione = (pstMinDa(L.registratoTocco||L.registratoAt)||0) < 2;
       await pstSalvaLive(Object.assign({}, L, { coda:c }, correzione ? { codaIniziale:c } : {}));
       return;
     }
+    if(a==='orari'){ pstOrariAperto = !pstOrariAperto; pstDisegna(); return; }
+    if(a==='salvaorari'){ await pstSalvaOrari(); return; }
     if(a==='bmeno' || a==='bpiu'){ pstCodaBozza = Math.max(1, pstCodaBozza + (a==='bpiu'?1:-1)); pstDisegna(); return; }
     if(a==='registra'){ const v = pstVicino(); if(v) pstRegistra(v.p, pstCodaBozza); pstCodaBozza = 1; return; }
     if(a==='occupato'){ pstMenuAperto = false; pstOccupato(); return; }
