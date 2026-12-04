@@ -5,6 +5,17 @@
 <style>html,body{background:#FDF7E9;}</style>
 <script>window.__avvio = Date.now();</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
+<script>
+  // Su Android (Samsung e altri) l'app installata resta sopra la barra di sistema: senza "viewport-fit=cover"
+  // il menu in basso non finisce sotto i tasti. Su iPhone serve invece, per le zone sicure.
+  window.__ANDROID = /Android/i.test(navigator.userAgent);
+  window.contenutoViewport = function(zoom){
+    return 'width=device-width, initial-scale=1' + (window.__ANDROID ? '' : ', viewport-fit=cover') +
+           (zoom ? ', maximum-scale=5, user-scalable=yes' : ', maximum-scale=1');
+  };
+  document.querySelector('meta[name="viewport"]').setAttribute('content', window.contenutoViewport(false));
+  if(window.__ANDROID) document.documentElement.classList.add('android');
+</script>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Gestionale Taxi">
@@ -962,8 +973,12 @@
   .input-row label{min-width:0;}
   .input-row input{flex:0 0 auto; width:136px !important; min-width:0; box-sizing:border-box; font-size:17px !important; padding:9px 12px !important; -webkit-appearance:none; appearance:none;}
   .input-row input::-webkit-outer-spin-button, .input-row input::-webkit-inner-spin-button{-webkit-appearance:none; margin:0;}
+  /* Android: barra in basso sempre sopra i tasti di sistema, a schermo intero o installata */
+  html.android .bottom-tabs{padding-bottom:calc(8px + max(var(--safe-bottom), 0px)) !important;}
+  html.android body{padding-bottom:env(safe-area-inset-bottom);}
 </style>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="./supabase.min.js"></script>
+<script>window.supabase || document.write('<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"><\/script>');</script>
 <script>
   // Librerie pesanti (PDF ~0,5 MB, Excel ~0,9 MB, ZIP, lettura foto): servono solo per esportare,
   // importare o scansionare, quindi NON si caricano all'apertura. Partono da sole qualche secondo
@@ -1501,8 +1516,9 @@
     <div class="subnote" id="loginIntro" style="font-size:12.5px; color:var(--ink-muted); margin:-6px 0 16px; line-height:1.5;">
       Inserisci le tue credenziali per aprire il tuo registro. I dati restano separati per ogni account.
     </div>
-    <div class="form-row"><label>Email</label><input type="text" id="loginEmail" data-tipo="email" data-ac="username" autocomplete="off" disabled placeholder="tua@email.it"></div>
-    <div class="form-row" id="loginPwRow"><label>Password</label><input type="text" id="loginPassword" data-tipo="password" data-ac="current-password" autocomplete="off" disabled placeholder="••••••••"></div>
+    <form id="loginForm" method="post" action="#" autocomplete="on" onsubmit="return false;">
+    <div class="form-row"><label>Email</label><input type="text" id="loginEmail" name="username" data-tipo="email" data-ac="username" autocomplete="off" disabled placeholder="tua@email.it" autocapitalize="none" autocorrect="off" spellcheck="false"></div>
+    <div class="form-row" id="loginPwRow"><label>Password</label><input type="text" id="loginPassword" name="password" data-tipo="password" data-ac="current-password" autocomplete="off" disabled placeholder="••••••••"></div>
     <div id="loginPwShowRow" style="margin:-6px 0 12px; font-size:12.5px;">
       <label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer; color:var(--ink-muted);">
         <input type="checkbox" id="loginPwShow"> Mostra password
@@ -1510,7 +1526,8 @@
     </div>
     <div id="loginError" style="display:none; color:var(--red); font-size:12.5px; margin:-4px 0 12px;"></div>
     <div id="loginNote" style="display:none; color:var(--green); font-size:12.5px; margin:-4px 0 12px; line-height:1.5;"></div>
-    <button class="save-btn" id="loginBtn">Accedi</button>
+    <button class="save-btn" id="loginBtn" type="submit">Accedi</button>
+    </form>
     <div id="loginForgotWrap" style="text-align:center; margin-top:12px; font-size:12.5px;">
       <a href="#" id="loginForgot" style="color:var(--ink-muted); text-decoration:none;">Password dimenticata?</a>
     </div>
@@ -1614,6 +1631,11 @@
       const nomi = new Set(target.eventi[k].map(e=>(e.nome||'').toLowerCase()));
       (localEventi[k]||[]).forEach(ev=>{ if(ev && !nomi.has((ev.nome||'').toLowerCase())){ target.eventi[k].push(ev); nomi.add((ev.nome||'').toLowerCase()); } });
     });
+    // Scansioni eliminate apposta: non devono tornare dall'altra copia (telefono o cloud).
+    const _scanX = new Set([...(target.scansioniEliminate||[]), ...(localSnapshot.scansioniEliminate||[])]);
+    target.scansioniEliminate = Array.from(_scanX);
+    if(target.scansioni) target.scansioni = target.scansioni.filter(x=> !(x && _scanX.has(x._id)));
+    if(localSnapshot.scansioni) localSnapshot.scansioni = localSnapshot.scansioni.filter(x=> !(x && _scanX.has(x._id)));
     // Collezioni ad array con id: unisco per id, senza duplicare.
     [
       ['pagamenti','id'], ['scansioni','_id'], ['deadlines','id'],
@@ -1671,6 +1693,10 @@
   // telefono con quella del cloud, quello che manca da una parte e non è in elenco viene recuperato,
   // invece di sparire. Una copia incompleta (telefono reinstallato, versione vecchia) non può più
   // cancellare dati dal cloud.
+  function segnaScanEliminata(id){
+    if(!id) return;
+    const set = new Set(state.scansioniEliminate||[]); set.add(id); state.scansioniEliminate = Array.from(set);
+  }
   function segnaVociEliminate(ids){
     const set = new Set(state.vociEliminate||[]);
     ids.forEach(id=>{ if(id) set.add(id); });
@@ -1683,6 +1709,18 @@
   }
   // Recupera nel mio stato i giorni e le voci che sono nel cloud ma non qui (e non eliminati apposta).
   // Toglie anche qui ciò che è stato eliminato apposta da un altro dispositivo. Ritorna quante cose ha recuperato.
+  // Una scansione "da Oggi" è solo il riflesso di una corsa registrata in Oggi: se quella corsa non esiste
+  // più, la scansione è un resto e la tolgo. Ritorna quante ne ha tolte.
+  function pulisciScansioniOrfane(){
+    const ids = new Set();
+    Object.values(state.days||{}).forEach(d=> (d && d.entries || []).forEach(e=>{ if(e && e.id) ids.add(e.id); }));
+    const prima = (state.scansioni||[]).length;
+    state.scansioni = (state.scansioni||[]).filter(sc=>{
+      if(sc && sc.origine==='oggi' && sc.linkedEntryId && !ids.has(sc.linkedEntryId)){ segnaScanEliminata(sc._id); return false; }
+      return true;
+    });
+    return prima - state.scansioni.length;
+  }
   function recuperaDaCloud(remote){
     if(!remote || !remote.days) return 0;
     const vociX = new Set([...(state.vociEliminate||[]), ...(remote.vociEliminate||[])]);
@@ -1938,7 +1976,9 @@
     if(forgot) forgot.addEventListener('click', (e)=>{ e.preventDefault(); authMode='reset'; applyAuthMode(); });
     const back = document.getElementById('loginBack');
     if(back) back.addEventListener('click', (e)=>{ e.preventDefault(); authMode='login'; applyAuthMode(); });
-    if(btn) btn.addEventListener('click', doAuth);
+    const frm = document.getElementById('loginForm');
+    if(frm) frm.addEventListener('submit', (e)=>{ e.preventDefault(); doAuth(); });
+    else if(btn) btn.addEventListener('click', doAuth);
     const pwShow = document.getElementById('loginPwShow');
     const pwInput = document.getElementById('loginPassword');
     if(pwShow && pwInput) pwShow.addEventListener('change', ()=>{
@@ -2016,6 +2056,8 @@
         if(res.error) throw res.error;
       }
       currentUser = res.data.user || (res.data.session && res.data.session.user);
+      // Chrome/Samsung su Android: chiedo di salvare le credenziali per compilarle la volta dopo.
+      try{ if(window.PasswordCredential && authMode!=='reset') await navigator.credentials.store(new PasswordCredential({ id: email, password: pw, name: email })); }catch(_){}
       hideLogin();
       await onAuthenticated();
     }catch(e){
@@ -2035,12 +2077,23 @@
 
   async function onAuthenticated(){
     await loadState();          // locale (istantaneo, funziona offline)
+    try{ if(pulisciScansioniOrfane() > 0) await saveState(); }catch(_){}
     if(typeof renderMain==='function') renderMain();
     cloudPull();                // in background: allinea col cloud
   }
 
   // Cancello di sicurezza + boot con Supabase. Ritorna true se ha gestito il boot.
   async function authGate(){
+    // Il servizio di accesso è configurato ma la libreria non si è caricata (rete assente o bloccata, blocca-annunci):
+    // NON apro l'app "solo locale", perché i dati non andrebbero nel cloud e sarebbero quelli di nessun account.
+    if(!cloudOn() && SUPABASE_URL && SUPABASE_ANON_KEY){
+      const bx = document.createElement('div');
+      bx.style.cssText = 'position:fixed; inset:0; z-index:9999; background:#FDF7E9; display:flex; align-items:center; justify-content:center; padding:24px; text-align:center; font-family:Inter,system-ui,sans-serif; color:#2B2519;';
+      bx.innerHTML = '<div style="max-width:340px"><div style="font-size:20px; font-weight:800; margin-bottom:10px;">Accesso non disponibile</div><div style="font-size:15px; line-height:1.5; color:#5C5546; margin-bottom:18px;">Non riesco a collegarmi al servizio di accesso. Controlla internet e, se usi Samsung Internet, disattiva i "Blocchi per annunci" per questo sito.</div><button id="riprovaAccesso" style="font-size:16px; font-weight:700; padding:12px 26px; border:none; border-radius:14px; background:#E0A526; color:#2B2519;">Riprova</button></div>';
+      document.body.appendChild(bx);
+      document.getElementById('riprovaAccesso').addEventListener('click', ()=> location.reload());
+      return true;
+    }
     if(!cloudOn()) return false;   // non configurato → boot normale
     wireLoginUI();
 
@@ -2189,7 +2242,7 @@
   };
 
   // ---------- State ----------
-  let state = { days: {}, months: {}, years: {}, deadlines: [], reports: [], scansioni: [], eventi: {}, pagamenti: [], speseRicorrenti: [], corrispettiviGenerati: [], invii: [], posteggi: [], posteggioLive: null, vociEliminate: [], giorniEliminati: [], settings: JSON.parse(JSON.stringify(DEFAULT_SETTINGS)) };
+  let state = { days: {}, months: {}, years: {}, deadlines: [], reports: [], scansioni: [], eventi: {}, pagamenti: [], speseRicorrenti: [], corrispettiviGenerati: [], invii: [], posteggi: [], posteggioLive: null, vociEliminate: [], giorniEliminati: [], scansioniEliminate: [], settings: JSON.parse(JSON.stringify(DEFAULT_SETTINGS)) };
   let viewDate = new Date(); viewDate.setHours(0,0,0,0);
   let activeTab = 'oggi';
   let riepilogoMonth = new Date(); riepilogoMonth.setDate(1);
@@ -2223,9 +2276,7 @@
     const attivo = !!(state.settings && state.settings.zoomAbilitato);
     const meta = document.querySelector('meta[name="viewport"]');
     if(meta){
-      meta.setAttribute('content', attivo
-        ? 'width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=5, user-scalable=yes'
-        : 'width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1');
+      meta.setAttribute('content', window.contenutoViewport(attivo));
     }
     document.body.classList.toggle('zoom-on', attivo);
   }
@@ -2271,6 +2322,7 @@
     state.posteggiEliminati = parsed.posteggiEliminati || [];
     state.posteggiNomi = parsed.posteggiNomi || {};
     state.vociEliminate = parsed.vociEliminate || [];
+    state.scansioniEliminate = parsed.scansioniEliminate || [];
     state.giorniEliminati = parsed.giorniEliminati || [];
     state.updatedAt = parsed.updatedAt || null;
     state.settings = Object.assign(JSON.parse(JSON.stringify(DEFAULT_SETTINGS)), parsed.settings || {});
@@ -4129,7 +4181,7 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
   function unlinkCorseFromScan(corseEntry){
     const scan = (state.scansioni||[]).find(s=>s._id===corseEntry.linkedScanId);
     if(scan){
-      if(scan.origine==='oggi') state.scansioni = state.scansioni.filter(s=>s._id!==scan._id);
+      if(scan.origine==='oggi'){ segnaScanEliminata(scan._id); state.scansioni = state.scansioni.filter(s=>s._id!==scan._id); }
       else { scan.linkedEntryId = null; scan.linkedDayKey = null; }
     }
     corseEntry.linkedScanId = null;
@@ -5004,6 +5056,7 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
   }
 
   function renderScansioni(container){
+    try{ if(pulisciScansioniOrfane() > 0) saveState(); }catch(_){}
     const card = document.createElement('div'); card.className='card';
     card.innerHTML = `<h2>Scansione corse</h2>
       <div class="subnote" style="margin-bottom:12px;">Scatta una foto del display oppure scegli un'immagine già salvata nel rullino: i dati letti restano sempre modificabili prima di salvare. Strumento separato dalla tab Corse.</div>
@@ -5312,6 +5365,7 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
     const ok = await askConfirm('Eliminare la corsa?', `Stai per eliminare ${descr}. L'operazione non è reversibile.`, 'Elimina');
     if(!ok) return;
     if(scan) removeCorseLinkedToScan(scan);
+    segnaScanEliminata(scanId);
     state.scansioni = state.scansioni.filter(s=>s._id!==scanId);
     await saveState();
     if(chiudiScheda) document.getElementById('overlayScan').classList.remove('show');
