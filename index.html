@@ -963,11 +963,31 @@
   .input-row input{flex:0 0 auto; width:136px !important; min-width:0; box-sizing:border-box; font-size:17px !important; padding:9px 12px !important; -webkit-appearance:none; appearance:none;}
   .input-row input::-webkit-outer-spin-button, .input-row input::-webkit-inner-spin-button{-webkit-appearance:none; margin:0;}
 </style>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script>
+  // Librerie pesanti (PDF ~0,5 MB, Excel ~0,9 MB, ZIP, lettura foto): servono solo per esportare,
+  // importare o scansionare, quindi NON si caricano all'apertura. Partono da sole qualche secondo
+  // dopo che l'app è a schermo, oppure subito quando servono.
+  (function(){
+    const LIBS = [
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js',
+      'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js'
+    ];
+    let promessa = null;
+    const una = url => new Promise(res=>{
+      if(document.querySelector('script[src="'+url+'"]')){ res(); return; }
+      const t = document.createElement('script'); t.src = url; t.async = true;
+      t.onload = ()=> res(); t.onerror = ()=> res(); document.head.appendChild(t);
+    });
+    window.caricaLibrerie = function(){
+      if(!promessa) promessa = Promise.all(LIBS.map(una)).then(()=>{ if(!window.PDFLib || !window.XLSX || !window.JSZip) promessa = null; });
+      return promessa || Promise.resolve();
+    };
+    window.addEventListener('load', ()=> setTimeout(()=> window.caricaLibrerie(), 2500));
+  })();
+</script>
 </head>
 <body>
 
@@ -3600,6 +3620,7 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
   }
 
   async function fillCorrispettiviTemplate(year, month){
+    if(!window.PDFLib) await window.caricaLibrerie();
     const { PDFDocument, StandardFonts, rgb } = PDFLib;
     const imgBytes = b64ToBytes(CORR_TEMPLATE_IMG_B64);
     const pdfDoc = await PDFDocument.create();
@@ -3820,6 +3841,7 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
   }
 
   async function exportModuloMese(year, month, btn){
+    if(!window.PDFLib) await window.caricaLibrerie();
     if(!window.PDFLib){ showToast('Libreria PDF non caricata, controlla la connessione'); return; }
     if(!state.settings.registro.conducente){ showToast('Imposta prima l\'intestazione del registro'); openRegistroSheet(); return; }
     btn.disabled = true;
@@ -3836,6 +3858,7 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
   }
 
   async function exportLibroAnnoUfficiale(year, btn){
+    if(!window.PDFLib) await window.caricaLibrerie();
     if(!window.PDFLib){ showToast('Libreria PDF non caricata, controlla la connessione'); return; }
     if(!state.settings.registro.conducente){ showToast('Imposta prima l\'intestazione del registro'); openRegistroSheet(); return; }
     btn.disabled = true;
@@ -3867,6 +3890,7 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
   window.rigeneraCorrispettivoPdf = async function(id){
     const rec = (state.corrispettiviGenerati||[]).find(x=>x.id===id);
     if(!rec) return null;
+    if(!window.PDFLib) await window.caricaLibrerie();
     if(!window.PDFLib) throw new Error('Libreria PDF non caricata');
     if(rec.month==null){
       const { PDFDocument } = PDFLib;
@@ -4155,11 +4179,16 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
     if(!state.settings.posteggiAttivi || scanEntry.data!==dateKey(new Date())) return false;
     const L = pstLive();
     if(L.stato!=='occupato') return false;
-    const occ = new Date(L.occupatoAt);
-    const oraOcc = occ.getHours()*60 + occ.getMinutes();
+    // L'ora sullo scontrino/app (es. AppTaxi) è spesso quella della PRENOTAZIONE, che arriva prima che io
+    // prema Occupato: per questo non la confronto più con l'ora dell'occupato. Basta che la corsa sia
+    // successiva alla fine della corsa precedente (quando sono tornato libero): così lo scontrino di una
+    // corsa vecchia non chiude quella in corso, ma quello della corsa che sto facendo sì.
+    const inizio = L.liberoDa ? new Date(L.liberoDa) : null;
+    if(!inizio || dateKey(inizio) !== dateKey(new Date())) return true;
+    const oraInizio = inizio.getHours()*60 + inizio.getMinutes();
     const m = /^(\d{1,2}):(\d{2})/.exec(scanEntry.ora||'');
     const oraScan = m ? (+m[1])*60 + (+m[2]) : null;
-    return oraScan===null || oraScan >= oraOcc - 1;
+    return oraScan===null || oraScan >= oraInizio - 8;
   }
   // Elimina la voce Corse collegata a una scansione che viene cancellata.
   function removeCorseLinkedToScan(scanEntry){
@@ -4802,6 +4831,7 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
   }
 
   async function buildScansioniPdf(customList){
+    if(!window.PDFLib) await window.caricaLibrerie();
     const { PDFDocument, StandardFonts, rgb } = PDFLib;
     const pdfDoc = await PDFDocument.create();
     const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
@@ -4927,6 +4957,7 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
   }
 
   async function exportScansioniPdf(btn, customList){
+    if(!window.PDFLib) await window.caricaLibrerie();
     if(!window.PDFLib){ showToast('Libreria PDF non caricata, controlla la connessione'); return; }
     btn.disabled = true;
     showToast('Genero il PDF…');
@@ -6624,19 +6655,46 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
       return;
     }
     // Corsa presa per strada (non registrato in coda): la lego al posteggio più vicino, se ce n'è uno entro 2 km.
-    const fai = ()=>{
-      const v = pstVicino();
+    // La posizione si prende SEMPRE fresca in quel momento (una vecchia anche di un minuto, in movimento,
+    // può essere a un chilometro di distanza). Se il GPS è impreciso (oltre 500 m) non indovino il posteggio.
+    const fai = ok=>{
+      const buona = ok!==false && pstPos && (Date.now()-pstPos.at) < 20000 && (pstPos.acc==null || pstPos.acc <= 500);
+      const v = buona ? pstVicino() : null;
       const vicino = v && v.d <= 2000 ? v.p : null;
       const dentro = v && v.dentro;
       const g = pstGiro(L);
       const tratto = (g.spostPos && pstPos) ? Math.round(pstDistanza(g.spostPos, pstPos)) : null;
       g.distTotM += (tratto||0);
-      pstSalvaLive(Object.assign(g, { stato:'occupato', occupatoAt: new Date().toISOString(),
-        postId: vicino ? vicino.id : null, nome: vicino ? vicino.nome : null, coda: null, registratoAt: null,
+      const occAt = new Date().toISOString();
+      pstSalvaLive(Object.assign(g, { stato:'occupato', occupatoAt: occAt,
+        postId: vicino ? vicino.id : null, nome: vicino ? pstNome(vicino) : null, coda: null, registratoAt: null,
         inStrada: !dentro, avvicinamentoMin: g.spostDa ? pstMinDa(g.spostDa) : null,
-        distanzaM: tratto }));
+        distanzaM: tratto, occPos: buona ? { lat: pstPos.lat, lng: pstPos.lng, acc: pstPos.acc||null } : null }));
+      if(vicino) showToast(`Occupato · vicino a ${pstNome(vicino)}`);
+      else if(!buona){
+        showToast('Occupato · aspetto un GPS più preciso…');
+        // Il GPS appena acceso spesso è impreciso: riprovo per un minuto e, appena la posizione è buona,
+        // assegno il posteggio vicino alla corsa ancora in corso.
+        let tentativi = 0;
+        const riprova = ()=>{
+          const A = pstLive();
+          if(A.stato!=='occupato' || A.registratoAt || A.postId || A.occupatoAt!==occAt || ++tentativi > 6) return;
+          pstLocalizza(ok2=>{
+            const B = pstLive();
+            if(B.stato!=='occupato' || B.postId || B.occupatoAt!==occAt) return;
+            if(ok2 && pstPos && (pstPos.acc==null || pstPos.acc <= 500)){
+              const w = pstVicino();
+              const p2 = w && w.d <= 2000 ? w.p : null;
+              pstSalvaLive(Object.assign({}, B, { postId: p2 ? p2.id : null, nome: p2 ? pstNome(p2) : null, inStrada: !(w && w.dentro),
+                occPos: { lat: pstPos.lat, lng: pstPos.lng, acc: pstPos.acc||null } }));
+              if(p2) showToast(`Occupato · vicino a ${pstNome(p2)}`);
+            } else setTimeout(riprova, 10000);
+          }, true);
+        };
+        setTimeout(riprova, 5000);
+      }
     };
-    if(pstPos && Date.now()-pstPos.at < 60000) fai(); else pstLocalizza(fai);
+    pstLocalizza(fai, true);
   }
   function pstAnnullaOccupato(){
     const L = pstLive();
@@ -6657,7 +6715,7 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
         distTotM: L.liberoPos ? (L.distTotM||0) : null,
         vuotoMin: L.liberoDa ? Math.max(0, Math.round((new Date(L.occupatoAt) - new Date(L.liberoDa))/60000)) : null,
         cambi: L.cambi||0, attesaPersaMin: L.attesaPersaMin||0,
-        inStrada: !!L.inStrada
+        inStrada: !!L.inStrada, occPos: L.occPos||null
       };
     }
     state.posteggioLive = { stato:'libero', liberoDa: ora };
@@ -6972,7 +7030,10 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
   // In coda: controllo la posizione ogni 10 secondi, su qualsiasi pagina, finché l'app è aperta.
   setInterval(()=>{
     if(!state.settings || !state.settings.posteggiAttivi || document.visibilityState!=='visible') return;
-    if(pstLive().stato==='coda') pstLocalizza(ok=>{ if(ok) pstControllaUscita(); }, true);
+    const st = pstLive().stato;
+    if(st==='coda') pstLocalizza(ok=>{ if(ok) pstControllaUscita(); }, true);
+    // Libero con la striscia a schermo: posizione aggiornata spesso, così "Sei qui" compare appena arrivo.
+    else if(st==='libero' && pstWrap && pstWrap.isConnected && pstModo==='lista') pstLocalizza(ok=>{ if(ok) pstDisegna(); }, true);
   }, 10000);
   // Quando riapro l'app (torna in primo piano) aggiorno subito la posizione.
   document.addEventListener('visibilitychange', ()=>{
@@ -8567,7 +8628,7 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
       const ext=(file.name||'').toLowerCase();
       const rd=new FileReader(); rd.onerror=()=>rej('read');
       if(/\.(xlsx|xls)$/.test(ext)){
-        if(typeof XLSX==='undefined'){ rej('xlsx'); return; }
+        if(typeof XLSX==='undefined'){ window.caricaLibrerie().then(()=> typeof XLSX==='undefined' ? rej('xlsx') : readFile(file).then(res,rej)); return; }
         rd.onload=()=>{ try{
           const wb=XLSX.read(new Uint8Array(rd.result),{type:'array'});
           const ws=wb.Sheets[wb.SheetNames[0]];
@@ -8838,6 +8899,7 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
       $('#recDocStat').textContent = count ? (count+' file selezionati \u00b7 '+fmtSize(total)) : 'Nessun documento selezionato per l\'invio.';
     }
     async function buildZipBlob(){
+      if(typeof JSZip==='undefined') await window.caricaLibrerie();
       if(typeof JSZip==='undefined'){ return { error:'Libreria ZIP non caricata (sei offline?). Scarica i PDF singoli con "apri".' }; }
       const zip=new JSZip(); let count=0;
       // Corrispettivi generati dal gestionale: rigenerati al volo, non tenuti in memoria permanente
