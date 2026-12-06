@@ -2,7 +2,18 @@
 <html lang="it" style="background:#FDF7E9">
 <head>
 <meta charset="UTF-8">
-<style>html,body{background:#FDF7E9;}</style>
+<style>html,body{background:#FDF7E9;}  .ev-toggle{display:flex; align-items:center; gap:8px; flex:1; min-width:0; flex-wrap:wrap; background:none; border:none; padding:4px 0; margin:0; text-align:left; color:var(--ink); font:inherit; font-size:1.05em; cursor:pointer; -webkit-tap-highlight-color:transparent;}
+  .ev-toggle:active{opacity:.6;}
+  .ev-chev{display:inline-block; font-size:20px; line-height:1; color:var(--ink-faint); transition:transform .28s cubic-bezier(.34,1.4,.64,1);}
+  .ev-chev.su{transform:rotate(90deg);}
+  .ev-badge{font-size:11.5px; font-weight:700; padding:3px 8px; border-radius:999px; white-space:nowrap;}
+  .ev-badge-ev{background:var(--amber-soft, #fdf1d8); color:var(--amber, #a86b00);}
+  .ev-badge-turno{background:var(--green-soft); color:var(--green);}
+  .ev-badge-vuoto{background:var(--surface-2); color:var(--ink-faint); font-weight:600;}
+  .ev-apre{animation:evApre .26s cubic-bezier(.2,.9,.3,1.1);}
+  @keyframes evApre{from{opacity:0; transform:translateY(-6px);} to{opacity:1; transform:none;}}
+  @media (prefers-reduced-motion: reduce){ .ev-chev{transition:none;} .ev-apre{animation:none;} }
+</style>
 <script>window.__avvio = Date.now();</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
 <script>
@@ -7246,12 +7257,24 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
     container.appendChild(fx);
   }
 
+  let eventiCardAperta = null; // giorno con la tendina eventi aperta (chiusa di default)
   function renderEventiCard(container, dayKey){
     const card = document.createElement('div'); card.className='card';
     const evts = (state.eventi && state.eventi[dayKey]) || [];
     const head = document.createElement('div');
     head.style.cssText='display:flex; align-items:center; justify-content:space-between; gap:8px;';
-    head.innerHTML = `<h2 style="margin:0;">📅 Eventi in città</h2>`;
+    const nTurno = evts.filter(e=>e.tipo==='turno_libero').length;
+    const nNorm = evts.length - nTurno;
+    const aperto = eventiCardAperta === dayKey;
+    let badge;
+    if(evts.length===0) badge = `<span class="ev-badge ev-badge-vuoto">nessuno</span>`;
+    else badge = (nTurno?`<span class="ev-badge ev-badge-turno">🟢 Turno libero</span>`:'') + (nNorm?`<span class="ev-badge ev-badge-ev">${nNorm} ${nNorm===1?'evento':'eventi'}</span>`:'');
+    const toggle = document.createElement('button');
+    toggle.type='button'; toggle.className='ev-toggle';
+    toggle.setAttribute('aria-expanded', aperto?'true':'false');
+    toggle.innerHTML = `<span class="ev-chev${aperto?' su':''}">›</span><h2 style="margin:0; font-size:inherit;">📅 Eventi in città</h2>${badge}`;
+    toggle.addEventListener('click', ()=>{ eventiCardAperta = aperto ? null : dayKey; renderMain(); });
+    head.appendChild(toggle);
     const importBtn = document.createElement('button');
     importBtn.className='mini-btn';
     importBtn.textContent='＋ PDF';
@@ -7274,6 +7297,8 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
 
     const list = document.createElement('div');
     list.style.cssText='margin-top:10px;';
+    if(!aperto) list.style.display='none';
+    else list.className='ev-apre';
     if(evts.length===0){
       list.innerHTML = `<div class="subnote">Nessun evento per oggi. Tocca “＋ PDF” per importare il calendario mensile di Fiera Milano.</div>`;
     } else {
