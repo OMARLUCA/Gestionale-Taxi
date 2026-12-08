@@ -1139,6 +1139,11 @@
       <div class="chip" data-metodo="buoni">Buoni</div>
       <div class="chip" data-metodo="satispay">Satispay</div>
       <div class="chip" data-metodo="bonifico">Bonifico</div>
+      <div class="chip" data-metodo="stp">STP</div>
+      <div class="chip" data-metodo="partner">Corse partner</div>
+      <div class="chip" data-metodo="uber">Uber</div>
+      <div class="chip" data-metodo="bolt">Bolt</div>
+      <div class="chip" data-metodo="freenow">FreeNow</div>
     </div>
     <div class="form-row"><label>Data</label><input type="date" id="entryDateInput"></div>
     <div class="form-row"><label>Ora</label><input type="time" id="timeInput"></div>
@@ -1292,6 +1297,37 @@
 <div class="overlay" id="overlaySettings">
   <div class="sheet">
     <div class="sheet-head"><h3>Impostazioni</h3><button id="closeSheetSet">✕</button></div>
+
+    <div class="settings-section" id="radioSection">
+      <h4>Radio e app</h4>
+      <div class="form-row"><label>La mia radio</label>
+        <select id="setRadio">
+          <option value="4040">4040 · AppTAXI</option>
+          <option value="8585">8585 · INTAXI</option>
+          <option value="6969">6969 · ITTAXI</option>
+        </select>
+      </div>
+      <div class="subnote" style="margin:4px 0 2px;">La radio decide quali metodi di pagamento compaiono quando inserisci una corsa.</div>
+      <div id="radioDaBox" style="display:none; margin-top:10px; padding:10px 12px; border-radius:12px; background:var(--surface-2); border:1px solid var(--border);">
+        <div class="form-row" style="margin-bottom:6px;"><label>Da quando vale la nuova radio?</label>
+          <select id="setRadioDa">
+            <option value="oggi">Da oggi</option>
+            <option value="data">Da una data precisa</option>
+            <option value="sempre">Da sempre</option>
+          </select>
+        </div>
+        <input type="date" id="setRadioDaData" style="display:none; width:100%;">
+        <div class="subnote" id="radioDaSpiega" style="margin-top:6px;"></div>
+        <div class="subnote" id="radioStoricoTxt" style="margin-top:6px;"></div>
+      </div>
+      <div class="subnote" style="margin:12px 0 2px; font-weight:600; color:var(--ink);">Altre app che uso</div>
+      <div class="method-toggle-row"><span class="name">Uber</span><label class="switch"><input type="checkbox" data-app="uber"><span class="track"></span><span class="thumb"></span></label></div>
+      <div class="method-toggle-row"><span class="name">Bolt</span><label class="switch"><input type="checkbox" data-app="bolt"><span class="track"></span><span class="thumb"></span></label></div>
+      <div class="method-toggle-row"><span class="name">FreeNow</span><label class="switch"><input type="checkbox" data-app="freenow"><span class="track"></span><span class="thumb"></span></label></div>
+      <div class="subnote" style="margin:14px 0 2px; font-weight:600; color:var(--ink);">Percentuale da corrispondere</div>
+      <div class="subnote" style="margin-bottom:6px;">Se cambi una percentuale, vale da oggi: i mesi passati restano calcolati con quella di prima. Quanto devi dare lo trovi in Riepilogo.</div>
+      <div id="pctList"></div>
+    </div>
 
     <div class="settings-section">
       <h4>Metodi tracciati (contano per la dichiarazione minima)</h4>
@@ -2144,21 +2180,79 @@
   const MESI = ['gen','feb','mar','apr','mag','giu','lug','ago','set','ott','nov','dic'];
   const MESI_FULL = ['gennaio','febbraio','marzo','aprile','maggio','giugno','luglio','agosto','settembre','ottobre','novembre','dicembre'];
   const GIORNI = ['dom','lun','mar','mer','gio','ven','sab'];
-  const METODI = ['carta','contanti','app','globix','centrale','aggeggio','buoni','satispay','bonifico'];
+  const METODI = ['carta','contanti','app','globix','centrale','aggeggio','buoni','satispay','bonifico','stp','partner','uber','bolt','freenow'];
+  // Radio: decide come si chiama l'app della radio e quali metodi della radio compaiono.
+  // Il metodo interno resta sempre 'app': cambia solo il nome mostrato, i dati non si toccano.
+  const RADIO_CONF = {
+    '4040': { nome:'4040', app:'AppTAXI', buoni:'Buoni', metodi:['app','globix','centrale','buoni'], scansioni:true },
+    '8585': { nome:'8585', app:'INTAXI',  buoni:'Buoni', metodi:['app','globix','buoni'], scansioni:false },
+    '6969': { nome:'6969', app:'ITTAXI',  buoni:'Buoni cartacei', metodi:['app','stp','buoni','partner'], scansioni:false }
+  };
+  const METODI_BASE = ['carta','contanti','aggeggio','satispay','bonifico'];
+  const APP_ESTERNE = ['uber','bolt','freenow'];
+  function radioConf(){ return RADIO_CONF[(state.settings && state.settings.radio) || '4040'] || RADIO_CONF['4040']; }
+  function metodoAttivo(m){
+    if(METODI_BASE.includes(m)) return true;
+    if(APP_ESTERNE.includes(m)) return !!(state.settings.appEsterne && state.settings.appEsterne[m]);
+    return radioConf().metodi.includes(m);
+  }
+  // Metodi che possono avere una percentuale da corrispondere: quelli della radio + le app esterne attive.
+  function metodiConPercentuale(){ return METODI.filter(m=> !METODI_BASE.includes(m) && metodoAttivo(m)); }
+  // Percentuale valida in un certo giorno: lo storico tiene la data da cui vale ogni valore.
+  function pctPer(m, dayKey){
+    const st = (state.settings.percentuali||{})[m];
+    if(!st || !st.length) return 0;
+    let v = 0;
+    st.slice().sort((a,b)=> a.da.localeCompare(b.da)).forEach(x=>{ if(x.da <= dayKey) v = x.pct; });
+    return v;
+  }
+  function pctDal(m, dayKey){
+    const st = ((state.settings.percentuali||{})[m]||[]).filter(x=>x.da<=dayKey).sort((a,b)=> a.da.localeCompare(b.da));
+    return st.length ? st[st.length-1].da : null;
+  }
+  function applicaRadio(){
+    const c = radioConf();
+    METODO_LABEL.app = c.app; METODO_LABEL.buoni = c.buoni;
+    document.querySelectorAll('#metodoChips .chip').forEach(ch=>{
+      const m = ch.dataset.metodo;
+      if(m==='app') ch.textContent = c.app;
+      if(m==='buoni') ch.textContent = c.buoni;
+      let corrente = false; try{ corrente = formMetodo===m; }catch(_){}
+      ch.style.display = (metodoAttivo(m) || corrente) ? '' : 'none';
+    });
+  }
+  // Radio in vigore in un certo giorno: lo storico tiene la data da cui vale ogni radio,
+  // così cambiando radio le corse passate mantengono il nome dell'app di allora.
+  function radioIn(dayKey){
+    const st = (state.settings.radioStorico||[]).slice().sort((a,b)=> a.da.localeCompare(b.da));
+    let r = null;
+    st.forEach(x=>{ if(!dayKey || x.da <= dayKey) r = x.radio; });
+    return r || (st.length ? st[0].radio : (state.settings.radio||'4040'));
+  }
+  function radioConfIn(dayKey){ return RADIO_CONF[radioIn(dayKey)] || RADIO_CONF['4040']; }
+  function lblMetodo(m, dayKey){
+    if(m==='app') return radioConfIn(dayKey).app;
+    if(m==='buoni') return radioConfIn(dayKey).buoni;
+    return METODO_LABEL[m] || m;
+  }
+  // Nome da mostrare per il metodo di una scansione (le scansioni salvano 'AppTAXI').
+  function scanMetLbl(m, dayKey){ return m==='AppTAXI' ? radioConfIn(dayKey).app : (m==='Buoni' ? radioConfIn(dayKey).buoni : (m||'')); }
   const METODI_ELETTRONICI = ['carta','globix','centrale','buoni','app'];
   const MOTIVO_LABELS = { riposo:'Riposo', ferie:'Ferie', guasto_tecnico:'Guasto tecnico', malattia:'Malattia' };
 
-  function aggregateDayEntries(entries){
+  function aggregateDayEntries(entries, dayKey){
     const byTipo = { posteggio:0, radio:0, prenotazione:0 };
     const byTipoCount = { posteggio:0, radio:0, prenotazione:0 };
     const byMetodoEntrata = {}; METODI.forEach(m=>byMetodoEntrata[m]=0);
     const byMetodoEntrataCount = {}; METODI.forEach(m=>byMetodoEntrataCount[m]=0);
+    const appPerRadio = {};
     for(const e of entries){
       if(e.kind!=='entrata') continue;
       if(byTipo.hasOwnProperty(e.tipo)){ byTipo[e.tipo]+=e.importo; byTipoCount[e.tipo]++; }
       if(byMetodoEntrata.hasOwnProperty(e.metodo)){ byMetodoEntrata[e.metodo]+=e.importo; byMetodoEntrataCount[e.metodo]++; }
+      if(e.metodo==='app'){ const r = radioIn(dayKey); const x = appPerRadio[r] || (appPerRadio[r]={sum:0,n:0}); x.sum+=e.importo; x.n++; }
     }
-    return { byTipo, byTipoCount, byMetodoEntrata, byMetodoEntrataCount };
+    return { byTipo, byTipoCount, byMetodoEntrata, byMetodoEntrataCount, appPerRadio };
   }
 
   // Card riutilizzabile "Corse per tipologia" + "Per metodo di pagamento", usata sia nel
@@ -2176,16 +2270,24 @@
 
     const card3 = document.createElement('div'); card3.className='card'; card3.innerHTML = `<h2>Per metodo di pagamento · ${periodLabel}</h2>`;
     const totM = METODI.reduce((s,mm)=> s + agg.byMetodoEntrataCount[mm], 0);
-    METODI.forEach(mm=>{
+    const righe = [];
+    METODI.filter(mm=> metodoAttivo(mm) || agg.byMetodoEntrataCount[mm]>0).forEach(mm=>{
+      const perR = agg.appPerRadio || {};
+      if(mm==='app' && Object.keys(perR).length){
+        // Le corse app divise per radio: ognuna col nome dell'app di quel periodo.
+        Object.keys(perR).forEach(r=> righe.push([mm, (RADIO_CONF[r]||RADIO_CONF['4040']).app, perR[r].n, perR[r].sum]));
+      } else righe.push([mm, METODO_LABEL[mm], agg.byMetodoEntrataCount[mm], agg.byMetodoEntrata[mm]]);
+    });
+    righe.forEach(([mm, nome, n, sum])=>{
       const row = document.createElement('div'); row.className='breakdown-row';
-      const pct = totM>0 ? Math.round((agg.byMetodoEntrataCount[mm]/totM)*100) : 0;
+      const pct = totM>0 ? Math.round((n/totM)*100) : 0;
       const cls = mm==='carta'?'radio':(mm==='contanti'?'prenotazione':'posteggio');
-      row.innerHTML = `<div class="bd-head"><div class="lbl">${METODO_LABEL[mm]} <span style="color:var(--ink-faint); font-weight:400; font-size:0.75em;">(${agg.byMetodoEntrataCount[mm]})</span></div><div class="val"><span class="pct">${pct}%</span> · ${fmtMoney(agg.byMetodoEntrata[mm])} €</div></div><div class="bar-track"><div class="bar-fill ${cls}" style="width:${pct}%"></div></div>`;
+      row.innerHTML = `<div class="bd-head"><div class="lbl">${escapeHtml(nome)} <span style="color:var(--ink-faint); font-weight:400; font-size:0.75em;">(${n})</span></div><div class="val"><span class="pct">${pct}%</span> · ${fmtMoney(sum)} €</div></div><div class="bar-track"><div class="bar-fill ${cls}" style="width:${pct}%"></div></div>`;
       card3.appendChild(row);
     });
     container.appendChild(card3);
   }
-  const METODO_LABEL = { carta:'Carta', contanti:'Contanti', app:'App', globix:'Globix', centrale:'Importo centrale', aggeggio:'MyPos', buoni:'Buoni', satispay:'Satispay', bonifico:'Bonifico' };
+  const METODO_LABEL = { carta:'Carta', contanti:'Contanti', app:'App', globix:'Globix', centrale:'Importo centrale', aggeggio:'MyPos', buoni:'Buoni', satispay:'Satispay', bonifico:'Bonifico', stp:'STP', partner:'Corse partner', uber:'Uber', bolt:'Bolt', freenow:'FreeNow' };
 
   function pad(n){ return String(n).padStart(2,'0'); }
   function dateKey(d){ return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`; }
@@ -2227,7 +2329,10 @@
 
   // ---------- Default settings ----------
   const DEFAULT_SETTINGS = {
-    tracciato: { contanti:false, aggeggio:false, carta:true, centrale:true, buoni:true, globix:true, satispay:true, app:true, bonifico:true },
+    tracciato: { contanti:false, aggeggio:false, carta:true, centrale:true, buoni:true, globix:true, satispay:true, app:true, bonifico:true, stp:true, partner:true, uber:true, bolt:true, freenow:true },
+    radio: '4040',
+    appEsterne: { uber:false, bolt:false, freenow:false },
+    percentuali: { partner: [{ da:'2000-01-01', pct:7 }] },
     coeffRedditivita: 67,
     aliquotaSostitutiva: 15,
     regimeVantaggio5: false,
@@ -2340,6 +2445,8 @@
     state.settings.tracciato = Object.assign({}, DEFAULT_SETTINGS.tracciato, (parsed.settings && parsed.settings.tracciato) || {});
     state.settings.registro = Object.assign({}, DEFAULT_SETTINGS.registro, (parsed.settings && parsed.settings.registro) || {});
     state.settings.scanAnagrafica = Object.assign({}, DEFAULT_SETTINGS.scanAnagrafica, (parsed.settings && parsed.settings.scanAnagrafica) || {});
+    state.settings.appEsterne = Object.assign({}, DEFAULT_SETTINGS.appEsterne, (parsed.settings && parsed.settings.appEsterne) || {});
+    state.settings.percentuali = Object.assign(JSON.parse(JSON.stringify(DEFAULT_SETTINGS.percentuali)), (parsed.settings && parsed.settings.percentuali) || {});
     // Migrazione: Aggeggio ora è come i contanti (non tracciato). Applicata una sola volta.
     if(!parsed.migratedAggeggio){
       state.settings.tracciato.aggeggio = false;
@@ -3339,7 +3446,7 @@
         swipe.innerHTML = `<div class="entry-delete-reveal" data-id="${en.id}">Elimina</div>
           <div class="entry-row-content" data-id="${en.id}">
             <div class="entry-icon ${iconCls}">${iconTxt}</div>
-            <div class="entry-mid"><div class="t1">${label}</div><div class="t2">${en.time||''} · <b>${METODO_LABEL[en.metodo]||'Contanti'}</b>${en.pst&&en.pst.nome?' · da '+escapeHtml(en.pst.nome)+(en.pst.inStrada?' (per strada)':''):''}${en.nota?' · '+escapeHtml(en.nota):''}</div></div>
+            <div class="entry-mid"><div class="t1">${label}</div><div class="t2">${en.time||''} · <b>${en.metodo ? lblMetodo(en.metodo, dayKey) : 'Contanti'}</b>${en.pst&&en.pst.nome?' · da '+escapeHtml(en.pst.nome)+(en.pst.inStrada?' (per strada)':''):''}${en.nota?' · '+escapeHtml(en.nota):''}</div></div>
             <div class="entry-amt ${en.kind==='spesa'?'neg':'pos'}">${en.kind==='spesa'?'-':''}${fmtMoney(en.importo)} €</div>
           </div>`;
         card.appendChild(swipe);
@@ -3347,7 +3454,7 @@
     }
     container.appendChild(card);
 
-    const dayAgg = aggregateDayEntries(entries);
+    const dayAgg = aggregateDayEntries(entries, dayKey);
 
     const corseEntries = entries.filter(e=>e.kind==='entrata');
     const tracc = state.settings.tracciato || {};
@@ -3365,8 +3472,8 @@
       <div class="stat"><span class="k">Pag. contanti (${contantiEntries.length})</span><span class="v">${fmtMoney(contantiTot)} €</span></div>`;
     sumCard.appendChild(rec2);
     const note = document.createElement('div'); note.className='subnote'; note.style.marginTop='8px';
-    const traccLabels = METODI.filter(m=>tracc[m]===true).map(m=>METODO_LABEL[m]||m);
-    const contLabels = METODI.filter(m=>tracc[m]!==true).map(m=>METODO_LABEL[m]||m);
+    const traccLabels = METODI.filter(m=>metodoAttivo(m) && tracc[m]===true).map(m=>METODO_LABEL[m]||m);
+    const contLabels = METODI.filter(m=>metodoAttivo(m) && tracc[m]!==true).map(m=>METODO_LABEL[m]||m);
     note.textContent = `Elettronici = ${traccLabels.join(', ')||'nessuno'}. Contanti = ${contLabels.join(', ')||'nessuno'}. Modificabile in Impostazioni.`;
     sumCard.appendChild(note);
     container.appendChild(sumCard);
@@ -3438,6 +3545,7 @@
     const byCategoria = {};
     const byCategoriaCount = {};
     let carburanteReale=0, carburanteCartaReale=0, altreSpese=0, entrate=0, speseTot=0;
+    const appPerRadio = {};
     for(const [key, day] of Object.entries(state.days)){
       if(!key.startsWith(prefix)) continue;
       if(typeof day.kmStart==='number' && typeof day.kmEnd==='number' && day.kmEnd>=day.kmStart) km += (day.kmEnd-day.kmStart);
@@ -3447,6 +3555,7 @@
           entrate += e.importo;
           if(byTipo.hasOwnProperty(e.tipo)){ byTipo[e.tipo]+=e.importo; byTipoCount[e.tipo]++; }
           if(byMetodoEntrata.hasOwnProperty(e.metodo)){ byMetodoEntrata[e.metodo]+=e.importo; byMetodoEntrataCount[e.metodo]++; }
+          if(e.metodo==='app'){ const r = radioIn(key); const x = appPerRadio[r] || (appPerRadio[r]={sum:0,n:0}); x.sum+=e.importo; x.n++; }
         } else {
           speseTot += e.importo;
           const cat = spesaCategoria(e);
@@ -3457,7 +3566,7 @@
         }
       }
     }
-    return { km, mins, byTipo, byTipoCount, byMetodoEntrata, byMetodoEntrataCount, byCategoria, byCategoriaCount, carburanteReale, carburanteCartaReale, altreSpese, entrate, speseTot };
+    return { km, mins, byTipo, byTipoCount, byMetodoEntrata, byMetodoEntrataCount, byCategoria, byCategoriaCount, carburanteReale, carburanteCartaReale, altreSpese, entrate, speseTot, appPerRadio };
   }
 
   function aggregateRange(fromKey, toKey){
@@ -3488,6 +3597,39 @@
   }
 
   // ---------- Riepilogo ----------
+  // Quanto si deve dare a radio e app: per ogni corsa vale la percentuale in vigore quel giorno.
+  function calcolaDaCorrispondere(prefix){
+    const per = {};
+    Object.keys(state.days||{}).forEach(k=>{
+      if(!k.startsWith(prefix)) return;
+      ((state.days[k]||{}).entries||[]).forEach(e=>{
+        if(!e || e.kind!=='entrata') return;
+        const pct = pctPer(e.metodo, k);
+        if(!(pct>0)) return;
+        const r = per[e.metodo] || (per[e.metodo] = { n:0, incasso:0, dovuto:0, pcts:new Set() });
+        r.n++; r.incasso += e.importo||0; r.dovuto += (e.importo||0)*pct/100; r.pcts.add(pct);
+      });
+    });
+    return per;
+  }
+  function renderDaCorrispondere(container, monthPrefix, yearPrefix){
+    const blocco = (titolo, per)=>{
+      const righe = METODI.filter(mm=> per[mm]);
+      if(!righe.length) return `<div class="subnote" style="margin:4px 0 10px;">${titolo}: niente da corrispondere.</div>`;
+      const tot = righe.reduce((s,mm)=> s+per[mm].dovuto, 0);
+      return `<div style="font-size:11px; font-weight:700; color:var(--ink-faint); text-transform:uppercase; letter-spacing:0.05em; margin:6px 0 2px;">${titolo}</div>` +
+        righe.map(mm=>{ const r = per[mm]; const p = [...r.pcts].map(x=>String(x).replace('.',',')+'%').join(' / ');
+          return `<div class="kv-row"><span class="k">${escapeHtml(mm==='app' ? radioConf().app : (METODO_LABEL[mm]||mm))} <span style="color:var(--ink-faint); font-weight:400; font-size:0.8em;">(${r.n} · ${fmtMoney(r.incasso)} € · ${p})</span></span><span class="v">${fmtMoney(r.dovuto)} €</span></div>`; }).join('') +
+        `<div class="kv-row" style="font-weight:700;"><span class="k">Totale da dare</span><span class="v">${fmtMoney(tot)} €</span></div>`;
+    };
+    const mese = calcolaDaCorrispondere(monthPrefix), anno = calcolaDaCorrispondere(yearPrefix);
+    if(!Object.keys(anno).length && !metodiConPercentuale().some(mm=> pctPer(mm, dateKey(new Date()))>0)) return;
+    const card = document.createElement('div'); card.className='card';
+    card.innerHTML = `<h2>Da corrispondere</h2>` + blocco(MESI_FULL[riepilogoMonth.getMonth()]+' '+riepilogoMonth.getFullYear(), mese) + blocco('Anno '+yearPrefix, anno) +
+      `<div class="subnote" style="margin-top:6px;">Calcolato sulle corse con una percentuale impostata in Impostazioni → Radio e app. Solo promemoria: non entra nelle spese.</div>`;
+    container.appendChild(card);
+  }
+
   function renderRiepilogo(container){
     const monthPrefix = monthKey(riepilogoMonth);
     const yearPrefix = `${riepilogoMonth.getFullYear()}`;
@@ -3518,6 +3660,7 @@
     container.appendChild(card1);
 
     renderTipologiaMetodoBreakdown(container, m, 'mese');
+    renderDaCorrispondere(container, monthPrefix, yearPrefix);
 
     const catEntries = Object.entries(m.byCategoria).filter(([k,v])=>v>0).sort((a,b)=>b[1]-a[1]);
     if(catEntries.length>0){
@@ -4977,7 +5120,7 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
     for(const e of list){
       const importo = parseFloat(String(e.prezzo).replace(',','.')) || 0;
       totale += importo;
-      const met = pdfSafe(e.metodo) || 'Non indicato';
+      const met = pdfSafe(scanMetLbl(e.metodo, e.data)) || 'Non indicato';
       perMetodo[met] = (perMetodo[met] || 0) + importo;
 
       if(y < 70) newPage(true);
@@ -4988,7 +5131,7 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
       page.drawText(fit(e.id, 68, 9), {x:colX.id, y, size:9, font, color:black});
       page.drawText(fit(e.da, 198, 9), {x:colX.da, y, size:9, font, color:black});
       page.drawText(fit(e.a, 198, 9), {x:colX.a, y, size:9, font, color:black});
-      page.drawText(fit(e.metodo, 64, 9), {x:colX.met, y, size:9, font, color:black});
+      page.drawText(fit(scanMetLbl(e.metodo, e.data), 64, 9), {x:colX.met, y, size:9, font, color:black});
       drawRight(fmtMoney(importo)+' €', impRight, y, 9, font);
       y -= 6;
       page.drawLine({ start:{x:marginX,y}, end:{x:W-marginX,y}, thickness:0.35, color:line });
@@ -5080,6 +5223,12 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
       <button class="save-btn" id="ocrDiagBtn" style="margin-top:10px; background:transparent; color:var(--ink-muted); border:1px solid var(--border);">🩺 Verifica il motore di lettura</button>
       <div id="ocrDiagBox" style="font-size:12.5px; line-height:1.5; color:var(--ink-muted); margin-top:10px;"></div>`;
     container.appendChild(card);
+    if(!radioConf().scansioni){
+      card.style.display='none';
+      const info = document.createElement('div'); info.className='card';
+      info.innerHTML = `<h2>Corse elettroniche</h2><div class="subnote">Con la radio ${radioConf().nome} le corse ${escapeHtml(radioConf().metodi.filter(m=>CORSE_TO_SCAN_METODO[m]).map(m=>METODO_LABEL[m]).join(', '))} non si scansionano: compaiono qui da sole quando le registri in Oggi.</div>`;
+      container.appendChild(info);
+    }
 
     const list = state.scansioni||[];
     const daArchiviare = list.filter(e=>!isArchived(e));
@@ -6024,7 +6173,8 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
         const y = mv.dateKey.slice(0,4);
         add(y, y, y, mv);
       } else if(groupBy==='metodo'){
-        add(mv.metodo, METODO_LABEL[mv.metodo]||mv.metodo, METODO_LABEL[mv.metodo]||mv.metodo, mv);
+        const lm = lblMetodo(mv.metodo, mv.dateKey);
+        add(mv.metodo==='app' ? 'app@'+radioIn(mv.dateKey) : mv.metodo, lm, lm, mv);
       } else if(groupBy==='tipologia'){
         if(mv.kind!=='entrata') return;
         add(mv.tipo, TIPOLOGIA_FULL[mv.tipo]||mv.tipo, TIPOLOGIA_FULL[mv.tipo]||mv.tipo, mv);
@@ -7345,6 +7495,7 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
   // ===================== fine Bacheca eventi =====================
 
   function renderMain(){
+    applicaRadio();
     renderHeader();
     const main = document.getElementById('mainArea');
     main.innerHTML = '';
@@ -7435,6 +7586,7 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
     document.getElementById('altroCatSelect').value = formAltroCat;
     document.querySelectorAll('#kindChips .chip').forEach(c=>c.classList.toggle('active', c.dataset.kind===formKind));
     document.querySelectorAll('#tipoChips .chip').forEach(c=>c.classList.toggle('active', c.dataset.tipo===formTipo));
+    applicaRadio();
     document.querySelectorAll('#metodoChips .chip').forEach(c=>c.classList.toggle('active', c.dataset.metodo===formMetodo));
     document.getElementById('tipoChips').style.display = formKind==='entrata' ? 'flex' : 'none';
     document.getElementById('altroCatRow').style.display = formKind==='spesa' ? 'block' : 'none';
@@ -7844,7 +7996,7 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
     document.getElementById('repTo').value = dateKey(last);
     document.querySelectorAll('#repTipoChips .chip').forEach(c=>c.classList.toggle('active', c.dataset.tipo===repTipoMovimento));
     document.querySelectorAll('#repGroupChips .chip').forEach(c=>c.classList.toggle('active', c.dataset.grp===repGroupBy));
-    buildMultiChipRow('repMetodiChips', METODI.map(m=>[m, METODO_LABEL[m]]), 'metodo', true);
+    buildMultiChipRow('repMetodiChips', METODI.filter(metodoAttivo).map(m=>[m, METODO_LABEL[m]]), 'metodo', true);
     buildMultiChipRow('repTipologiaChips', Object.entries(TIPOLOGIA_FULL), 'tipologia', true);
     buildMultiChipRow('repCategorieChips', CATEGORIE_KEYS.map(k=>[k, CATEGORIA_FULL[k]]), 'categoria', true);
     document.querySelectorAll('#repOrderChips .chip').forEach((c,i)=>c.classList.toggle('active', i===0));
@@ -7982,7 +8134,7 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
   function buildMethodToggles(){
     const wrap = document.getElementById('methodToggles');
     wrap.innerHTML='';
-    METODI.forEach(m=>{
+    METODI.filter(metodoAttivo).forEach(m=>{
       const row = document.createElement('div'); row.className='method-toggle-row';
       row.innerHTML = `<span class="name">${METODO_LABEL[m]}</span>
         <label class="switch"><input type="checkbox" data-m="${m}" ${state.settings.tracciato[m]?'checked':''}><span class="track"></span><span class="thumb"></span></label>`;
@@ -8119,7 +8271,7 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
       wrap.style.cssText = 'border:1px solid var(--border); border-radius:9px; padding:10px; margin-bottom:10px; background:var(--surface-2);';
       const first = g.entries[0];
       const cat = first.kind==='spesa' ? (CATEGORIA_LABEL[first.sottocategoria||first.tipo]||first.sottocategoria||first.tipo||'') : (TIPOLOGIA_FULL[first.tipo]||first.tipo||'');
-      const label = `${fmtDataIt(g.dayKey)} · ${first.time||'—'} · ${first.kind==='spesa'?'Spesa':'Entrata'} ${cat} · ${METODO_LABEL[first.metodo]||first.metodo} · ${fmtMoney(first.importo)} €`;
+      const label = `${fmtDataIt(g.dayKey)} · ${first.time||'—'} · ${first.kind==='spesa'?'Spesa':'Entrata'} ${cat} · ${lblMetodo(first.metodo, g.dayKey)} · ${fmtMoney(first.importo)} €`;
       wrap.innerHTML = `<div style="font-weight:600; font-size:13.5px; margin-bottom:8px;">${escapeHtml(label)} <span style="color:var(--ink-faint); font-weight:400;">(${g.entries.length} copie)</span></div>`;
       g.entries.forEach((e, idx)=>{
         const row = document.createElement('label');
@@ -8163,8 +8315,57 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
   }
   document.getElementById('trovaDoppioniBtn').addEventListener('click', renderDoppioniLista);
 
+  // Elenco delle percentuali, ricostruito dal vivo mentre si cambia radio o app (prima di salvare).
+  function radioFormLetta(){
+    const radio = document.getElementById('setRadio').value;
+    const app = {}; document.querySelectorAll('#radioSection input[data-app]').forEach(cb=> app[cb.dataset.app]=cb.checked);
+    return { radio, app };
+  }
+  function renderPctList(){
+    const f = radioFormLetta();
+    const conf = RADIO_CONF[f.radio] || RADIO_CONF['4040'];
+    const nomi = Object.assign({}, METODO_LABEL, { app: conf.app, buoni: conf.buoni });
+    const metodi = METODI.filter(m=> !METODI_BASE.includes(m) && (APP_ESTERNE.includes(m) ? f.app[m] : conf.metodi.includes(m)));
+    const oggi = dateKey(new Date());
+    const box = document.getElementById('pctList');
+    const vecchi = {}; box.querySelectorAll('input[data-pct]').forEach(i=> vecchi[i.dataset.pct]=i.value);
+    box.innerHTML = metodi.map(m=>{
+      const v = vecchi[m]!=null ? vecchi[m] : String(pctPer(m, oggi)).replace('.',',');
+      const dal = pctDal(m, oggi);
+      const dalTxt = dal && dal>'2000-01-01' ? `<br><span class="subnote" style="font-size:11.5px;">in vigore dal ${fmtDataIt(dal)}</span>` : '';
+      return `<div class="method-toggle-row"><span class="name">${escapeHtml(nomi[m]||m)}${dalTxt}</span>
+        <span style="display:flex; align-items:center; gap:6px;"><input type="text" inputmode="decimal" data-pct="${m}" value="${escapeHtml(v)}" style="width:70px; text-align:right; padding:8px 10px; border-radius:10px; border:1px solid var(--border); background:var(--surface-2); color:var(--ink); font-size:15px;"><span>%</span></span></div>`;
+    }).join('') || '<div class="subnote">Nessun metodo con percentuale.</div>';
+  }
+  function aggiornaRadioDa(){
+    const cambia = document.getElementById('setRadio').value !== (state.settings.radio||'4040');
+    document.getElementById('radioDaBox').style.display = cambia ? '' : 'none';
+    const q = document.getElementById('setRadioDa').value;
+    document.getElementById('setRadioDaData').style.display = q==='data' ? '' : 'none';
+    document.getElementById('radioDaSpiega').textContent = q==='sempre'
+      ? 'Tutte le corse, anche quelle passate, prendono il nome della nuova radio. Da usare la prima volta, se sei sempre stato in questa radio.'
+      : 'Le corse fino al giorno prima restano col nome della radio di prima; da quel giorno in poi prendono il nome della nuova.';
+  }
+  function radioStoricoTesto(){
+    const st = (state.settings.radioStorico||[]).slice().sort((a,b)=> a.da.localeCompare(b.da));
+    if(st.length<2) return '';
+    return 'Finora: ' + st.map(x=> (x.da<='2000-01-01' ? 'all\'inizio ' : 'dal '+fmtDataIt(x.da)+' ') + x.radio).join(', ') + '.';
+  }
+  document.getElementById('setRadio').addEventListener('change', ()=>{ renderPctList(); aggiornaRadioDa(); });
+  document.getElementById('setRadioDa').addEventListener('change', aggiornaRadioDa);
+  document.getElementById('setRadioDaData').addEventListener('change', ()=>{});
+  document.querySelectorAll('#radioSection input[data-app]').forEach(cb=> cb.addEventListener('change', renderPctList));
+
   function openSettingsSheet(){
     buildMethodToggles();
+    document.getElementById('setRadio').value = state.settings.radio || '4040';
+    document.getElementById('setRadioDa').value = 'oggi';
+    document.getElementById('setRadioDaData').value = dateKey(new Date());
+    document.getElementById('radioStoricoTxt').textContent = radioStoricoTesto();
+    aggiornaRadioDa();
+    document.querySelectorAll('#radioSection input[data-app]').forEach(cb=> cb.checked = !!(state.settings.appEsterne||{})[cb.dataset.app]);
+    document.getElementById('pctList').innerHTML = '';
+    renderPctList();
     renderKmOrfaniStatus();
     renderKmFineMancanteStatus();
     document.getElementById('setCoeff').value = state.settings.coeffRedditivita;
@@ -8295,7 +8496,7 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
         r.data, r.ora,
         TIPO_EXPORT[r.tipo]||r.tipo,
         r.categoria,
-        METODO_LABEL[r.metodo]||r.metodo,
+        lblMetodo(r.metodo, r.data),
         r.importo.toFixed(2).replace('.',','),
         r.nota
       ].map(csvEscape).join(';'));
@@ -8390,6 +8591,9 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
     const t=(lbl||'').trim().toLowerCase();
     for(const k of METODI){ if((METODO_LABEL[k]||'').toLowerCase()===t) return k; }
     if(METODI.includes(t)) return t;
+    // Nomi dell'app di qualsiasi radio (anche di file esportati con un'altra radio scelta)
+    if(['app','apptaxi','intaxi','ittaxi'].includes(t)) return 'app';
+    if(t==='buoni cartacei') return 'buoni';
     return 'contanti';
   }
   document.getElementById('importCsvInput').addEventListener('change', async (ev)=>{
@@ -8454,6 +8658,35 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
     if(g){ document.getElementById('setFisso').value = g.fisso; document.getElementById('setAliquotaEcc').value = g.aliquotaEcc; }
   });
   document.getElementById('saveSettings').addEventListener('click', async ()=>{
+    {
+      const f = radioFormLetta();
+      const prima = state.settings.radio || '4040';
+      if(f.radio !== prima){
+        const quando = document.getElementById('setRadioDa').value;
+        let st = (state.settings.radioStorico||[]).slice();
+        if(quando==='sempre') st = [{ da:'2000-01-01', radio:f.radio }];
+        else {
+          const dal = quando==='data' ? (document.getElementById('setRadioDaData').value || dateKey(new Date())) : dateKey(new Date());
+          if(!st.length) st = [{ da:'2000-01-01', radio:prima }];
+          st = st.filter(x=> x.da < dal);
+          if(!st.length) st = [{ da:'2000-01-01', radio:prima }];
+          st.push({ da:dal, radio:f.radio });
+        }
+        state.settings.radioStorico = st;
+      }
+      state.settings.radio = f.radio;
+      state.settings.appEsterne = f.app;
+      const oggi = dateKey(new Date());
+      if(!state.settings.percentuali) state.settings.percentuali = {};
+      document.querySelectorAll('#pctList input[data-pct]').forEach(inp=>{
+        const m = inp.dataset.pct;
+        const v = Math.max(0, Math.min(100, parseFloat(String(inp.value).replace(',','.')) || 0));
+        if(Math.abs(v - pctPer(m, oggi)) < 0.0001) return;
+        const st = (state.settings.percentuali[m] || []).filter(x=> x.da !== oggi);
+        st.push({ da: oggi, pct: v });
+        state.settings.percentuali[m] = st;
+      });
+    }
     document.querySelectorAll('#methodToggles input[type=checkbox]').forEach(cb=>{
       state.settings.tracciato[cb.dataset.m] = cb.checked;
     });
