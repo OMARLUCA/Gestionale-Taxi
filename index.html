@@ -8535,11 +8535,23 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
     try{ parsed = JSON.parse(await file.text()); }
     catch(e){ showToast('File JSON non valido'); return; }
     if(!parsed || typeof parsed!=='object' || (!parsed.days && !parsed.deadlines)){ showToast('Questo non sembra un backup del gestionale'); return; }
-    const ok = await askConfirm('Importare i dati?', 'I giorni già presenti restano invariati; verranno aggiunti solo i dati nuovi. Le tue impostazioni non vengono modificate.', 'Importa');
+    const ok = await askConfirm('Importare i dati?', 'Vengono aggiunti solo i dati che mancano: niente viene cancellato o raddoppiato. Le tue impostazioni non vengono modificate.', 'Importa');
     if(!ok) return;
-    let addDays=0, addDl=0, addRep=0, addScan=0, addMonths=0, addYears=0;
-    // Giorni: aggiungo solo quelli non presenti (vince il locale).
-    Object.keys(parsed.days||{}).forEach(k=>{ if(!state.days[k]){ state.days[k] = parsed.days[k]; addDays++; } });
+    let addDays=0, addDl=0, addRep=0, addScan=0, addMonths=0, addYears=0, addVoci=0;
+    // Giorni: quelli che mancano li aggiungo interi; in quelli già presenti aggiungo le corse/spese
+    // che mancano (stesso codice = stessa voce, quindi niente doppioni). Le voci eliminate apposta restano eliminate.
+    const vociVia = new Set(state.vociEliminate||[]);
+    Object.keys(parsed.days||{}).forEach(k=>{
+      const pd = parsed.days[k]; if(!pd) return;
+      if(!state.days[k]){
+        const copia = Object.assign({}, pd, { entries: (pd.entries||[]).filter(e=> e && !vociVia.has(e.id)) });
+        state.days[k] = copia; addDays++; addVoci += copia.entries.length; return;
+      }
+      const d = state.days[k]; if(!d.entries) d.entries = [];
+      const ids = new Set(d.entries.map(e=>e.id));
+      (pd.entries||[]).forEach(e=>{ if(e && e.id && !ids.has(e.id) && !vociVia.has(e.id)){ d.entries.push(e); ids.add(e.id); addVoci++; } });
+      ['shiftStart','shiftEnd','kmStart','kmEnd'].forEach(c=>{ if(d[c]==null && pd[c]!=null) d[c] = pd[c]; });
+    });
     // Mesi/anni: solo se non esistono.
     Object.keys(parsed.months||{}).forEach(k=>{ if(!state.months[k]){ state.months[k] = parsed.months[k]; addMonths++; } });
     Object.keys(parsed.years||{}).forEach(k=>{ if(!state.years[k]){ state.years[k] = parsed.years[k]; addYears++; } });
@@ -8573,7 +8585,7 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
     }
     await saveState();
     renderMain();
-    showToast(`Importati: ${addDays} giorni, ${addDl} scadenze, ${addRep} report, ${addScan} scansioni`);
+    showToast(addDays||addVoci||addScan ? `Recuperati: ${addDays} giorni nuovi, ${addVoci} corse e spese, ${addScan} scansioni` : 'Nessun dato mancante: era già tutto presente');
   });
 
   // ---- Import CSV: aggiunge solo i movimenti nuovi (dedup) ----
