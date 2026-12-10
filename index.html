@@ -1462,6 +1462,12 @@
       <div id="ricorrentiListBox"></div>
     </div>
 
+    <div class="settings-section" id="vocaleSection" style="display:none;">
+      <h4>Assistente vocale in auto</h4>
+      <div class="subnote" style="margin:0 0 10px;">Detta posteggio, occupato e fine corsa al bot Telegram con Siri o con l'Assistente Google: finiscono qui, nel tuo account.</div>
+      <div id="vocaleBox" style="border-radius:14px; padding:12px 14px; margin:0 0 12px; background:var(--surface-2); border:1px solid var(--border); font-size:14px; line-height:1.5; color:var(--ink);">…</div>
+    </div>
+
     <div class="settings-section" id="accountSection" style="display:none;">
       <h4>Account</h4>
       <div class="subnote" id="accountEmail" style="margin:0 0 12px;"></div>
@@ -1885,6 +1891,11 @@
         const localSnapshot = JSON.parse(JSON.stringify(state));
         applyLoadedState(remote);
         mergeCollezioniAdditive(localSnapshot, state);
+        if((localSnapshot.posteggioLiveAgg||'') > (state.posteggioLiveAgg||'')){
+          state.posteggioLive = localSnapshot.posteggioLive || null; state.posteggioLiveAgg = localSnapshot.posteggioLiveAgg;
+          pstLiveFirma = JSON.stringify(state.posteggioLive || null);
+        }
+        ultimoCloudAt = (data && data.updated_at) || ultimoCloudAt;
         state.posteggiEliminati = Array.from(new Set([...(state.posteggiEliminati||[]), ...(localSnapshot.posteggiEliminati||[])]));
         await pstRecuperaRiserva();
         pstTogliEliminati();
@@ -1935,28 +1946,128 @@
     cloudBusy = true;
     try{
       if(!silent) setPill('Salvo nel cloud…');
-      // Guardo cosa c'è già nel cloud prima di scrivere. Se la lettura non riesce si scrive come prima.
-      try{
-        const { data: riga, error: errLettura } = await sb.from('registro').select('data')
-          .eq('user_id', currentUser.id).maybeSingle();
-        const recuperate = (!errLettura && riga && riga.data) ? recuperaDaCloud(riga.data) : 0;
-        if(recuperate > 0) showToast(`Recuperati dal cloud ${recuperate} dati che mancavano su questo telefono`);
-        if(!errLettura && riga && riga.data && (unisciCampiGiorniDaCloud(riga.data) > 0 || recuperate > 0)){
-          try{ await window.storage.set(storageKey(), JSON.stringify(state), false); }catch(_){}
-          const scrivendo = document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
-          if(!scrivendo && typeof renderMain==='function') renderMain();
+      // Guardo cosa c'è nel cloud, unisco, e scrivo SOLO se nel frattempo nessuno (un altro telefono o il
+      // bot Telegram) l'ha cambiato. Se è cambiato rileggo e riunisco: così non si perde niente.
+      let scritto = false;
+      for(let tentativo=0; tentativo<4 && !scritto; tentativo++){
+        let letto = null, lettoOk = false;
+        try{
+          const { data: riga, error: errLettura } = await sb.from('registro').select('data, updated_at')
+            .eq('user_id', currentUser.id).maybeSingle();
+          if(!errLettura){ lettoOk = true; letto = riga; }
+          const recuperate = (lettoOk && riga && riga.data) ? recuperaDaCloud(riga.data) : 0;
+          if(recuperate > 0) showToast(`Recuperati dal cloud ${recuperate} dati che mancavano su questo telefono`);
+          const live = (lettoOk && riga && riga.data) ? prendiLiveDalCloud(riga.data) : false;
+          if(lettoOk && riga && riga.data && (unisciCampiGiorniDaCloud(riga.data) > 0 || recuperate > 0 || live)){
+            try{ await window.storage.set(storageKey(), JSON.stringify(state), false); }catch(_){}
+            const scrivendo = document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
+            if(!scrivendo && typeof renderMain==='function') renderMain();
+          }
+        }catch(_){ /* lettura non riuscita: nessuna unione */ }
+        const adesso = new Date().toISOString();
+        if(lettoOk && letto && letto.updated_at){
+          const { data: ok, error } = await sb.from('registro').update({ data: state, updated_at: adesso })
+            .eq('user_id', currentUser.id).eq('updated_at', letto.updated_at).select('user_id');
+          if(error) throw error;
+          if(ok && ok.length){ scritto = true; ultimoCloudAt = adesso; }
+          else await new Promise(r=> setTimeout(r, 250 + Math.random()*400));
+        } else {
+          const { error } = await sb.from('registro').upsert({ user_id: currentUser.id, data: state, updated_at: adesso }, { onConflict:'user_id' });
+          if(error) throw error;
+          scritto = true; ultimoCloudAt = adesso;
         }
-      }catch(_){ /* lettura non riuscita: nessuna unione */ }
-      const { error } = await sb.from('registro').upsert({
-        user_id: currentUser.id,
-        data: state,
-        updated_at: new Date().toISOString()
-      }, { onConflict:'user_id' });
-      if(error) throw error;
+      }
+      if(!scritto) throw new Error('Il cloud cambia di continuo: riprovo più tardi');
       if(!silent) setPill('Salvato', true);
     }catch(e){ console.error('cloudPush', e); setPill('Backup non riuscito', false); }
     finally{ cloudBusy = false; }
   }
+
+  // Con l'app aperta guardo ogni 30 secondi se il cloud è cambiato (es. una corsa dettata al bot
+  // Telegram) e, se sì, aggiorno. È una lettura piccolissima: solo l'ora dell'ultimo salvataggio.
+  let ultimoCloudAt = null, controlloCloudInCorso = false;
+  async function cloudCambiato(){
+    if(!cloudOn() || !currentUser || cloudBusy || controlloCloudInCorso || document.visibilityState!=='visible') return;
+    controlloCloudInCorso = true;
+    try{
+      const { data, error } = await sb.from('registro').select('updated_at').eq('user_id', currentUser.id).maybeSingle();
+      if(!error && data && data.updated_at && ultimoCloudAt && new Date(data.updated_at).getTime() > new Date(ultimoCloudAt).getTime()){
+        const scrivendo = document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
+        if(!scrivendo && !document.querySelector('.overlay.show')) await cloudPull();
+      } else if(!error && data && data.updated_at && !ultimoCloudAt) ultimoCloudAt = data.updated_at;
+    }catch(_){}
+    finally{ controlloCloudInCorso = false; }
+  }
+  setInterval(cloudCambiato, 30000);
+  document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState==='visible') setTimeout(cloudCambiato, 800); });
+
+  // ---- Assistente vocale: collegamento del proprio Telegram al proprio account ----
+  // L'app crea un codice usa-e-getta (vale 15 minuti) legato all'account con cui sei entrato.
+  // Il link "Apri Telegram" lo passa al bot da solo; in alternativa si scrivono le 6 cifre al bot.
+  // La password non passa mai da Telegram.
+  const BOT_URL = SUPABASE_URL + '/functions/v1/taxi-bot';
+  async function vocaleNomeBot(){
+    try{ const c = localStorage.getItem('taxiBotNome'); if(c) return c; }catch(_){}
+    try{
+      const r = await fetch(BOT_URL + '?info=1'); const j = await r.json();
+      if(j && j.username){ try{ localStorage.setItem('taxiBotNome', j.username); }catch(_){} return j.username; }
+    }catch(_){}
+    return null;
+  }
+  async function vocaleStato(){
+    const box = document.getElementById('vocaleBox'); if(!box) return;
+    box.textContent = 'Controllo…';
+    try{
+      const { data, error } = await sb.from('telegram_collegamenti').select('chat_id, nome, collegato_il').eq('user_id', currentUser.id);
+      if(error) throw error;
+      if(data && data.length){
+        const c = data[0];
+        box.innerHTML = `<b style="color:var(--green);">✓ Telegram collegato</b>${c.nome ? ' ('+escapeHtml(c.nome)+')' : ''}<br>Dal ${fmtDataIt(String(c.collegato_il).slice(0,10))}. I messaggi da quel Telegram finiscono solo nei tuoi dati.
+          <button class="save-btn" data-voc="collega" style="margin-top:10px; background:var(--surface); color:var(--ink); border:1px solid var(--border);">Collega un altro Telegram</button>
+          <button class="save-btn" data-voc="scollega" style="margin-top:8px; background:var(--surface); color:var(--red); border:1px solid var(--red-line);">Scollega</button>`;
+      } else {
+        box.innerHTML = `Non ancora collegato.<button class="save-btn" data-voc="collega" style="margin-top:10px;">Collega Telegram</button>`;
+      }
+    }catch(e){
+      box.innerHTML = `<span style="color:var(--red);">Non riesco a controllare il collegamento. Controlla la connessione e riapri le impostazioni.</span>`;
+    }
+  }
+  async function vocaleCollega(){
+    const box = document.getElementById('vocaleBox');
+    box.textContent = 'Preparo il codice…';
+    try{
+      const rnd = new Uint8Array(24); crypto.getRandomValues(rnd);
+      const token = Array.from(rnd).map(b=>b.toString(16).padStart(2,'0')).join('');
+      const n = new Uint32Array(1); crypto.getRandomValues(n);
+      const codice = String(100000 + (n[0] % 900000));
+      const { error } = await sb.from('telegram_codici').insert({ token, codice, user_id: currentUser.id });
+      if(error) throw error;
+      const nome = await vocaleNomeBot();
+      const link = nome ? `https://t.me/${nome}?start=${token}` : null;
+      box.innerHTML = (link ? `<b>1.</b> Tocca il tasto qui sotto: si apre Telegram sul bot.<br><b>2.</b> Tocca <b>Avvia</b> (o Start): il bot risponde «Collegato».
+          <a class="save-btn" href="${link}" target="_blank" rel="noopener" style="display:block; text-align:center; margin:10px 0 12px; text-decoration:none;">Apri Telegram e collega</a>` : '')
+        + `${link ? 'Oppure scrivi' : 'Scrivi'} al bot${nome ? ' <b>@'+escapeHtml(nome)+'</b>' : ''} questo codice:<div style="font-size:30px; font-weight:800; letter-spacing:0.12em; text-align:center; margin:8px 0;">${codice.slice(0,3)} ${codice.slice(3)}</div>
+          <span class="subnote">Vale 15 minuti e una sola volta. Non scrivere mai la password nella chat.</span>
+          <button class="save-btn" data-voc="stato" style="margin-top:10px; background:var(--surface); color:var(--ink); border:1px solid var(--border);">Fatto, controlla</button>`;
+    }catch(e){
+      console.error(e);
+      box.innerHTML = `<span style="color:var(--red);">Non sono riuscito a creare il codice. Controlla la connessione e riprova.</span><button class="save-btn" data-voc="collega" style="margin-top:10px;">Riprova</button>`;
+    }
+  }
+  async function vocaleScollega(){
+    const ok = await askConfirm('Scollegare Telegram?', 'Il bot non potrà più salvare niente nel tuo account finché non lo ricolleghi.', 'Scollega');
+    if(!ok) return;
+    const { error } = await sb.from('telegram_collegamenti').delete().eq('user_id', currentUser.id);
+    showToast(error ? 'Non riuscito, riprova' : 'Telegram scollegato');
+    vocaleStato();
+  }
+  document.addEventListener('click', e=>{
+    const b = e.target && e.target.closest && e.target.closest('[data-voc]'); if(!b) return;
+    e.preventDefault();
+    if(b.dataset.voc==='collega') vocaleCollega();
+    if(b.dataset.voc==='scollega') vocaleScollega();
+    if(b.dataset.voc==='stato') vocaleStato();
+  });
 
   // ---- UI login ----
   let authMode = 'login';  // 'login' | 'signup' | 'reset'
@@ -2435,6 +2546,8 @@
     state.invii = parsed.invii || [];
     state.posteggi = parsed.posteggi || [];
     state.posteggioLive = parsed.posteggioLive || null;
+    state.posteggioLiveAgg = parsed.posteggioLiveAgg || null;
+    pstLiveFirma = JSON.stringify(state.posteggioLive || null);
     state.posteggiEliminati = parsed.posteggiEliminati || [];
     state.posteggiNomi = parsed.posteggiNomi || {};
     state.vociEliminate = parsed.vociEliminate || [];
@@ -2510,7 +2623,23 @@
     await pstRecuperaRiserva();
     if(generaSpeseRicorrenti()) await saveState();
   }
+  // Stato del posteggio (libero/coda/occupato): può cambiarlo anche il bot Telegram. Il timbro dice
+  // quale versione è la più recente quando app e bot l'hanno cambiato in momenti diversi.
+  var pstLiveFirma = null;
+  function segnaLiveCambiato(){
+    const f = JSON.stringify(state.posteggioLive || null);
+    if(f !== pstLiveFirma){ state.posteggioLiveAgg = new Date().toISOString(); pstLiveFirma = f; }
+  }
+  function prendiLiveDalCloud(remote){
+    if(!remote || !remote.posteggioLiveAgg) return false;
+    if(remote.posteggioLiveAgg <= (state.posteggioLiveAgg || '')) return false;
+    state.posteggioLive = remote.posteggioLive || null;
+    state.posteggioLiveAgg = remote.posteggioLiveAgg;
+    pstLiveFirma = JSON.stringify(state.posteggioLive || null);
+    return true;
+  }
   async function saveState(){
+    segnaLiveCambiato();
     state.updatedAt = new Date().toISOString();
     try{ await window.storage.set(storageKey(), JSON.stringify(state), false); }
     catch(e){ showToast('Errore di salvataggio'); console.error(e); }
@@ -6847,7 +6976,7 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
     const incasso = campione.reduce((s,e)=>s+e.importo,0);
     return { n: campione.length, fascia: campione===inFascia, attesaMedia: Math.round(attesa/campione.length), euroOra: minuti>0 ? incasso/(minuti/60) : null };
   }
-  async function pstSalvaLive(L){ state.posteggioLive = L; await saveState(); pstDisegna(); }
+  async function pstSalvaLive(L){ state.posteggioLive = L; segnaLiveCambiato(); await saveState(); pstDisegna(); }
   // Campi del "giro a vuoto" che passano da uno stato all'altro finché non prendo una corsa.
   function pstGiro(L){
     return { liberoDa: L.liberoDa||null, liberoPos: L.liberoPos||null, spostDa: L.spostDa||L.liberoDa||null,
@@ -8393,8 +8522,11 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
       document.getElementById('accountEmail').textContent = 'Accesso come ' + (currentUser.email || '—');
       accSec.style.display = '';
       controlloCloud();
+      document.getElementById('vocaleSection').style.display = '';
+      vocaleStato();
     } else {
       accSec.style.display = 'none';
+      document.getElementById('vocaleSection').style.display = 'none';
     }
     renderRicorrentiList();
     overlaySet.classList.add('show');
