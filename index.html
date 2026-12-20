@@ -987,6 +987,16 @@
   /* Android: barra in basso sempre sopra i tasti di sistema, a schermo intero o installata */
   html.android .bottom-tabs{padding-bottom:calc(8px + max(var(--safe-bottom), 0px)) !important;}
   html.android body{padding-bottom:env(safe-area-inset-bottom);}
+  /* Schermo fermo come in un'app: niente spostamenti laterali.
+     Su iPhone i campi data/ora restano larghi quanto il loro contenuto nativo e sforano il foglio,
+     cosi' tutta la schermata scorre di lato. Li rendo normali campi a tutta larghezza e taglio
+     qualsiasi sporgenza orizzontale (clip non rompe le intestazioni fisse come farebbe hidden). */
+  html,body{overflow-x:clip; max-width:100%;}
+  .overlay,.sheet,.sheet-scroll{overflow-x:hidden; overscroll-behavior:contain;}
+  .sheet-scroll{touch-action:pan-y;}
+  .form-row input[type=date], .form-row input[type=time]{-webkit-appearance:none; appearance:none; display:block; min-width:0; max-width:100%; text-align:left;}
+  .form-row input[type=date]::-webkit-date-and-time-value, .form-row input[type=time]::-webkit-date-and-time-value{text-align:left; margin:0;}
+  .chip-row, .form-row, .amount-input{max-width:100%; min-width:0;}
 </style>
 <script src="./supabase.min.js"></script>
 <script>window.supabase || document.write('<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"><\/script>');</script>
@@ -1464,7 +1474,10 @@
 
     <div class="settings-section" id="vocaleSection" style="display:none;">
       <h4>Assistente vocale in auto</h4>
-      <div class="subnote" style="margin:0 0 10px;">Detta posteggio, occupato e fine corsa al bot Telegram con Siri o con l'Assistente Google: finiscono qui, nel tuo account.</div>
+      <div class="subnote" style="margin:0 0 10px;">Detta turno, posteggio, occupato e fine corsa mentre guidi: finiscono qui, nel tuo account.</div>
+      <div class="subnote" style="margin:0 0 6px; font-weight:700; color:var(--ink);">Con Siri (iPhone e CarPlay)</div>
+      <div id="siriBox" style="border-radius:14px; padding:12px 14px; margin:0 0 14px; background:var(--surface-2); border:1px solid var(--border); font-size:14px; line-height:1.5; color:var(--ink);">…</div>
+      <div class="subnote" style="margin:0 0 6px; font-weight:700; color:var(--ink);">Con Telegram (scrivendo, o con Android Auto)</div>
       <div id="vocaleBox" style="border-radius:14px; padding:12px 14px; margin:0 0 12px; background:var(--surface-2); border:1px solid var(--border); font-size:14px; line-height:1.5; color:var(--ink);">…</div>
     </div>
 
@@ -2014,7 +2027,50 @@
     }catch(_){}
     return null;
   }
+  // Comando "Taxi" dell'app Comandi di iPhone: un indirizzo personale con una chiave lunga.
+  // Siri detta la frase, il comando la manda a questo indirizzo e legge ad alta voce la risposta.
+  async function siriStato(){
+    const box = document.getElementById('siriBox'); if(!box) return;
+    box.textContent = 'Controllo…';
+    try{
+      const { data, error } = await sb.from('voce_chiavi').select('chiave').eq('user_id', currentUser.id);
+      if(error) throw error;
+      if(data && data.length){
+        const ind = BOT_URL + '?voce=' + data[0].chiave;
+        box.innerHTML = `<b style="color:var(--green);">✓ Indirizzo pronto</b><br>Copialo e incollalo nel comando «Taxi» dell'app Comandi (azione «Ottieni contenuto dell'URL»).
+          <div style="font-size:11px; word-break:break-all; color:var(--ink-faint); margin:8px 0; user-select:all;">${escapeHtml(ind)}</div>
+          <button class="save-btn" data-siri="copia" data-ind="${escapeHtml(ind)}">Copia indirizzo</button>
+          <button class="save-btn" data-siri="nuovo" style="margin-top:8px; background:var(--surface); color:var(--ink); border:1px solid var(--border);">Cambia indirizzo</button>
+          <span class="subnote" style="display:block; margin-top:6px;">Non darlo a nessuno: chi lo ha può salvare corse nei tuoi dati. Se lo hai dato per sbaglio, tocca «Cambia indirizzo».</span>`;
+      } else {
+        box.innerHTML = `Ti serve un indirizzo personale da mettere nel comando «Taxi».<button class="save-btn" data-siri="nuovo" style="margin-top:10px;">Crea il mio indirizzo</button>`;
+      }
+    }catch(e){
+      box.innerHTML = `<span style="color:var(--red);">Non riesco a controllare. Controlla la connessione e riapri le impostazioni.</span>`;
+    }
+  }
+  async function siriNuovo(){
+    try{
+      await sb.from('voce_chiavi').delete().eq('user_id', currentUser.id);
+      const rnd = new Uint8Array(24); crypto.getRandomValues(rnd);
+      const chiave = Array.from(rnd).map(b=>b.toString(16).padStart(2,'0')).join('');
+      const n = new Uint32Array(1); crypto.getRandomValues(n);
+      const { error } = await sb.from('voce_chiavi').insert({ chiave, user_id: currentUser.id, chat_id: -(1 + (n[0] % 2000000000)) });
+      if(error) throw error;
+    }catch(e){ console.error(e); showToast('Non riuscito, riprova'); }
+    siriStato();
+  }
+  document.addEventListener('click', async e=>{
+    const b = e.target && e.target.closest && e.target.closest('[data-siri]'); if(!b) return;
+    e.preventDefault();
+    if(b.dataset.siri==='nuovo') siriNuovo();
+    if(b.dataset.siri==='copia'){
+      try{ await navigator.clipboard.writeText(b.dataset.ind); showToast('Indirizzo copiato'); }
+      catch(_){ showToast('Tieni premuto l\'indirizzo per copiarlo'); }
+    }
+  });
   async function vocaleStato(){
+    siriStato();
     const box = document.getElementById('vocaleBox'); if(!box) return;
     box.textContent = 'Controllo…';
     try{
