@@ -1884,6 +1884,14 @@
     if(b){ e.preventDefault(); b.disabled = true; b.textContent = 'Attendi…'; controlloCloud(b.dataset.cc); }
     if(e.target && e.target.id === 'cloudCheckBtn'){ e.preventDefault(); controlloCloud(); }
   });
+  // Diventa vero dopo il primo tentativo di allineamento col cloud (riuscito o no).
+  let primaSyncFatta = false;
+  function segnaPrimaSync(){
+    if(primaSyncFatta) return;
+    primaSyncFatta = true;
+    const scrivendo = document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
+    if(!scrivendo && typeof renderMain==='function') renderMain();
+  }
   async function cloudPull(){
     if(!cloudOn() || !currentUser) return;
     try{
@@ -1924,6 +1932,7 @@
       await cloudPush(true);
       pstSyncComuni();
     }catch(e){ console.error('cloudPull', e); setPill('Cloud non raggiungibile', false); }
+    finally{ segnaPrimaSync(); }
   }
 
   function scheduleCloudPush(){
@@ -2882,16 +2891,19 @@
     // scrivere né salvare nulla su quel giorno.
     // Nota: uno zero va trattato come "mancante", altrimenti il riporto non scatta mai e il
     // conteggio dei km percorsi diventa assurdo (km fine meno zero).
-    if(isToday && (day.kmStart==null || day.kmStart===0) && !kmAutoRiempiti.has(dayKey)){
+    // Riporto solo DOPO il primo allineamento col cloud (prima il telefono può avere dati vecchi), e senza
+    // salvare: aprire l'app non deve far sembrare questa copia più recente di quella nel cloud.
+    // Un valore proposto dall'app (kmStartAuto) si aggiorna se poi chiudi il turno precedente;
+    // un valore scritto da te non viene mai toccato.
+    const vuoto = day.kmStart==null || day.kmStart===0;
+    const proposto = !vuoto && day.kmStartAuto===day.kmStart && day.kmEnd==null;
+    if(isToday && primaSyncFatta && (vuoto || proposto) && !kmAutoRiempiti.has(dayKey)){
       const prevEnd = kmFineGiornoPrecedente(dayKey);
-      if(prevEnd!=null){
+      if(prevEnd!=null && prevEnd!==day.kmStart){
         const dReal = ensureDay(dayKey);
         dReal.kmStart = prevEnd;
-        kmAutoRiempiti.add(dayKey);   // una volta sola: se poi cancelli il campo non lo riempio di nuovo
-        // Niente timbro "modificato adesso": è un valore proposto dall'app, non una tua correzione,
-        // e non deve mai prevalere su una modifica fatta davvero a mano.
+        dReal.kmStartAuto = prevEnd;
         day = dReal;
-        saveState();
       }
     }
     const wrap = document.createElement('div'); wrap.className = 'shift-wrap';
