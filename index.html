@@ -8416,11 +8416,11 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
     const btn = document.getElementById('pulisciKmOrfaniBtn');
     const orfani = trovaKmOrfani();
     if(orfani.length===0){
-      box.textContent = 'Nessun km orfano trovato: niente da ripulire.';
-      btn.disabled = true; btn.style.opacity = '0.5';
+      box.textContent = 'Tutto pulito: non ci sono km senza turno. È già salvato, non serve premere altro.';
+      btn.disabled = true; btn.style.opacity = '0.6'; btn.textContent = '✓ Già pulito';
     } else {
       box.textContent = `${orfani.length} giorni con km inizio ma nessuna attività reale (dal ${orfani[0].split('-').reverse().join('/')} al ${orfani[orfani.length-1].split('-').reverse().join('/')}).`;
-      btn.disabled = false; btn.style.opacity = '1';
+      btn.disabled = false; btn.style.opacity = '1'; btn.textContent = '🧹 Ripulisci km senza turno';
     }
   }
   document.getElementById('pulisciKmOrfaniBtn').addEventListener('click', async ()=>{
@@ -8437,7 +8437,7 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
     await saveState();
     renderKmOrfaniStatus();
     renderKmFineMancanteStatus();
-    showToast(`Ripuliti ${orfani.length} giorni`);
+    showToast(`Ripuliti ${orfani.length} giorni e salvati: non serve premere altro`);
   });
 
   // Trova voci (corse/spese) identiche nello stesso giorno: stesso tipo/categoria, metodo, importo
