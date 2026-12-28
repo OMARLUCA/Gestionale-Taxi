@@ -2880,6 +2880,9 @@
     for(const k of giorni){
       const g = state.days[k];
       if(!g) continue;
+      // Un giorno senza turno e senza km di fine ha solo un km inizio proposto (magari sbagliato):
+      // non lo uso come riferimento, se no un numero vecchio si ricopia di giorno in giorno.
+      if(!g.shiftStart && typeof g.kmEnd !== 'number') continue;
       const letture = [g.kmEnd, g.kmStart].filter(v=> typeof v === 'number' && v > 0);
       if(letture.length) return Math.max(...letture);
     }
@@ -2896,7 +2899,10 @@
     // Un valore proposto dall'app (kmStartAuto) si aggiorna se poi chiudi il turno precedente;
     // un valore scritto da te non viene mai toccato.
     const vuoto = day.kmStart==null || day.kmStart===0;
-    const proposto = !vuoto && day.kmStartAuto===day.kmStart && day.kmEnd==null;
+    // Anche i km messi da versioni vecchie dell'app senza segno (giorno mai toccato a mano: niente updatedAt)
+    // contano come proposti: così un numero vecchio di settimane arrivato da un altro dispositivo si corregge.
+    const vecchioSenzaSegno = !vuoto && !day.updatedAt && day.kmEnd==null && !day.shiftStart;
+    const proposto = !vuoto && day.kmEnd==null && (day.kmStartAuto===day.kmStart || vecchioSenzaSegno);
     if(isToday && primaSyncFatta && (vuoto || proposto) && !kmAutoRiempiti.has(dayKey)){
       const prevEnd = kmFineGiornoPrecedente(dayKey);
       if(prevEnd!=null && prevEnd!==day.kmStart){
