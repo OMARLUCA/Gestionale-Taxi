@@ -8432,7 +8432,8 @@ const CORR_HEADER_IMG_B64 = "iVBORw0KGgoAAAANSUhEUgAACsQAAACUCAIAAACh5UlPAAEAAEl
       'Ripulisci'
     );
     if(!ok) return;
-    orfani.forEach(k=>{ state.days[k].kmStart = null; });
+    // Col timbro "modificato adesso": se no un altro telefono con la copia vecchia rimanda su i km appena tolti.
+    orfani.forEach(k=>{ state.days[k].kmStart = null; delete state.days[k].kmStartAuto; touchDay(state.days[k]); });
     await saveState();
     renderKmOrfaniStatus();
     renderKmFineMancanteStatus();
