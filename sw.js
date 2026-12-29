@@ -7,7 +7,7 @@
 /* Gestionale Taxi — Service Worker
    Alza il numero di versione quando cambi index.html o gli asset,
    così il vecchio cache viene ripulito e i client prendono la nuova versione. */
-const VERSION = 'taxi31-v41';
+const VERSION = 'taxi31-v42';
 const SHELL_CACHE = 'shell-' + VERSION;
 const RUNTIME_CACHE = 'runtime-' + VERSION;
 
@@ -20,7 +20,9 @@ const SHELL = [
   './icon-192.png?v=2',
   './icon-512.png?v=2',
   './icon-maskable-512.png?v=2',
-  './apple-touch-icon.png?v=2'
+  './apple-touch-icon.png?v=2',
+  './modelli/corrispettivi-pagina-1.png',        // modelli del registro corrispettivi: servono anche offline
+  './modelli/corrispettivi-intestazione-1.png'
 ];
 
 self.addEventListener('install', (event) => {
