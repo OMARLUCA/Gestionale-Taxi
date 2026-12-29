@@ -146,3 +146,17 @@
     .card, .pst-strip, .shift-capsule, .bottom-tabs{border:1px solid #B9A985 !important;}
   }
 
+
+  /* Stato del salvataggio nel cloud: nuvola con pallino (verde salvato, arancio in attesa/offline, rosso errore) */
+  .cloud-stato{position:relative; width:36px; height:36px; border-radius:50%; border:none; background:transparent;
+    color:#8A8275; display:flex; align-items:center; justify-content:center; padding:0; cursor:pointer; flex-shrink:0;
+    -webkit-tap-highlight-color:transparent; transition:transform 100ms ease-out;}
+  .cloud-stato:active{transform:scale(0.92);}
+  .cloud-stato svg{width:22px; height:22px;}
+  .cloud-stato .cloud-pallino{position:absolute; right:5px; bottom:7px; width:9px; height:9px; border-radius:50%;
+    background:var(--green); box-shadow:0 0 0 2px var(--bg, #F5F1EA); transition:background-color 200ms ease;}
+  .cloud-stato[data-stato="attesa"] .cloud-pallino,
+  .cloud-stato[data-stato="offline"] .cloud-pallino{background:var(--amber);}
+  .cloud-stato[data-stato="errore"] .cloud-pallino{background:var(--red);}
+  .cloud-stato[data-stato="errore"]{color:var(--red);}
+  @media (prefers-reduced-motion: reduce){ .cloud-stato, .cloud-stato .cloud-pallino{transition:none;} }

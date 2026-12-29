@@ -46,6 +46,36 @@
   let cloudTimer  = null;
   let cloudBusy   = false;
 
+  // Nuvoletta in alto: dice sempre se i dati sono al sicuro nel cloud.
+  // ok = salvato, attesa = c'è una modifica non ancora salvata, offline = niente rete, errore = salvataggio non riuscito.
+  let statoCloudOra = 'ok', ultimoSalvataggioOk = null, cloudRiprova = null;
+  function statoCloud(stato){
+    const b = document.getElementById('cloudStato');
+    if(!b) return;
+    if(!cloudOn() || !currentUser){ b.hidden = true; return; }
+    if(stato === 'ok') ultimoSalvataggioOk = new Date();
+    if(stato !== 'ok' && !navigator.onLine) stato = 'offline';
+    statoCloudOra = stato;
+    b.hidden = false;
+    b.dataset.stato = stato;
+    const testi = { ok:'Tutto salvato nel cloud', attesa:'Modifiche in salvataggio', offline:'Senza rete: salvo appena torna', errore:'Salvataggio non riuscito' };
+    b.setAttribute('aria-label', testi[stato] || testi.ok);
+  }
+  document.addEventListener('click', ev=>{
+    if(!ev.target.closest || !ev.target.closest('#cloudStato')) return;
+    const ora = ultimoSalvataggioOk ? ultimoSalvataggioOk.toLocaleTimeString('it-IT', { hour:'2-digit', minute:'2-digit' }) : '';
+    const msg = {
+      ok: ora ? `Tutto salvato nel cloud (ultimo salvataggio alle ${ora})` : 'Tutto salvato nel cloud',
+      attesa: 'Sto salvando le ultime modifiche…',
+      offline: 'Sei senza rete: i dati sono sul telefono e li salvo nel cloud appena torna la rete',
+      errore: 'Ultimo salvataggio non riuscito: riprovo da solo. I dati restano sul telefono.'
+    }[statoCloudOra];
+    if(typeof showToast === 'function') showToast(msg);
+    if(statoCloudOra === 'errore' || statoCloudOra === 'offline') scheduleCloudPush();
+  });
+  window.addEventListener('online', ()=>{ if(statoCloudOra !== 'ok') scheduleCloudPush(); });
+  window.addEventListener('offline', ()=>{ if(statoCloudOra !== 'ok') statoCloud('offline'); });
+
   function setPill(text, ok){
     const p = document.getElementById('syncPill');
     if(!p) return;
@@ -311,6 +341,7 @@
   function scheduleCloudPush(){
     if(!cloudOn() || !currentUser) return;
     clearTimeout(cloudTimer);
+    statoCloud('attesa');
     cloudTimer = setTimeout(()=>{ cloudPush(); }, 1500);
   }
 
@@ -381,11 +412,12 @@
   }
 
   async function cloudPush(silent){
-    if(!cloudOn() || !currentUser || cloudBusy) return;
+    if(!cloudOn() || !currentUser) return;
+    if(cloudBusy){ scheduleCloudPush(); return; }
     cloudBusy = true;
     try{
       if(!silent) setPill('Salvo nel cloud…');
-      if(await salvaSoloCambiati()){ if(!silent) setPill('Salvato', true); return; }
+      if(await salvaSoloCambiati()){ statoCloud('ok'); if(!silent) setPill('Salvato', true); return; }
       // Guardo cosa c'è nel cloud, unisco, e scrivo SOLO se nel frattempo nessuno (un altro telefono o il
       // bot Telegram) l'ha cambiato. Se è cambiato rileggo e riunisco: così non si perde niente.
       let scritto = false;
@@ -419,8 +451,9 @@
         }
       }
       if(!scritto) throw new Error('Il cloud cambia di continuo: riprovo più tardi');
+      statoCloud('ok');
       if(!silent) setPill('Salvato', true);
-    }catch(e){ console.error('cloudPush', e); segnalaErrore('salvataggio cloud', e); setPill('Backup non riuscito', false); }
+    }catch(e){ console.error('cloudPush', e); segnalaErrore('salvataggio cloud', e); statoCloud('errore'); clearTimeout(cloudRiprova); cloudRiprova = setTimeout(()=>{ if(statoCloudOra === 'errore' || statoCloudOra === 'offline') scheduleCloudPush(); }, 20000); setPill('Backup non riuscito', false); }
     finally{ cloudBusy = false; }
   }
 
@@ -711,7 +744,7 @@
   }
   async function doLogout(){
     try{ await sb.auth.signOut(); }catch(e){}
-    currentUser = null;
+    currentUser = null; statoCloud();
     location.reload();
   }
   // Esposta per collegarla a un pulsante nelle Impostazioni, se vuoi.
