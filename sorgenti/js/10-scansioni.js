@@ -860,7 +860,6 @@
     btn.disabled = false;
   }
 
-  function truncateText(s, n){ s=s||''; return s.length>n ? s.slice(0,n-1)+'…' : s; }
 
   // Helvetica standard accetta solo WinAnsi: un carattere strano letto dall'OCR
   // farebbe fallire tutta la generazione del PDF, quindi ripuliamo prima.

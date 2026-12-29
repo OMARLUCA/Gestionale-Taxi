@@ -2477,13 +2477,6 @@
   function isSameDay(a,b){ return dateKey(a)===dateKey(b); }
   function fmtMoney(n){ return (n||0).toLocaleString('it-IT', {minimumFractionDigits:2, maximumFractionDigits:2}); }
   function fmtDateLabel(d){ return `${d.getDate()} ${MESI[d.getMonth()]} ${d.getFullYear()}`; }
-  function fmtDaySub(d){ return `(${GIORNI[d.getDay()]})`; }
-  function durationMinutes(startISO, endISO){
-    if(!startISO) return 0;
-    const start = new Date(startISO).getTime();
-    const end = endISO ? new Date(endISO).getTime() : Date.now();
-    return Math.max(0, Math.round((end-start)/60000));
-  }
   function fmtDuration(mins){ return `${Math.floor(mins/60)}h ${pad(mins%60)}m`; }
   function workedMinutes(day){
     if(!day || !day.shiftStart) return 0;
@@ -2495,10 +2488,6 @@
                    : (day.pauseStart ? new Date(day.pauseStart).getTime() : Date.now());
     const raw = Math.max(0, Math.round((endPoint - new Date(day.shiftStart).getTime())/60000));
     return Math.max(0, raw - (day.pausedMinutes||0));
-  }
-  function currentPauseMinutes(day){
-    if(!day || !day.pauseStart) return 0;
-    return Math.max(0, Math.round((Date.now() - new Date(day.pauseStart).getTime())/60000));
   }
   function fmtHMS(ms){
     const t = Math.floor(ms/1000);
@@ -2870,7 +2859,7 @@
   // non collegati) ne perde il riferimento e un timer "orfano" può scattare più tardi con un valore
   // ormai superato, sovrascrivendo una correzione fatta nel frattempo.
   let shiftStartTO=null, shiftEndTO=null, pauseMinsTO=null, kmSaveTO=null, kmAnnoTO=null;
-  let kmCardTO=null, noteMeseTO=null, medTO=null, ammTO=null, credTO=null, accVersTO=null;
+  let noteMeseTO=null, medTO=null, ammTO=null, credTO=null, accVersTO=null;
   const kmAutoRiempiti = new Set();   // giorni il cui km inizio è già stato proposto in questa sessione
   // Km di partenza da riportare su un nuovo giorno. Il contachilometri può solo salire, quindi
   // prendo la lettura PIÙ ALTA registrata nei giorni precedenti, considerando sia i km fine sia
@@ -3397,44 +3386,6 @@
     await saveState(); renderMain();
   }
 
-  // ---------- KM card ----------
-  function renderKmCard(container, dayKey, day){
-    const card = document.createElement('div'); card.className='card'; card.innerHTML = `<h2>Chilometri</h2>`;
-    const grid = document.createElement('div'); grid.className='km-grid';
-    grid.innerHTML = `<div class="field"><label>Km inizio</label><input type="number" inputmode="numeric" id="kmStart" value="${day.kmStart ?? ''}"></div>
-      <div class="field"><label>Km fine</label><input type="number" inputmode="numeric" id="kmFine" value="${day.kmEnd ?? ''}"></div>`;
-    card.appendChild(grid);
-    const delta = document.createElement('div'); delta.className='km-delta';
-    function renderDelta(){
-      const s = parseFloat(document.getElementById('kmStart').value);
-      const e = parseFloat(document.getElementById('kmFine').value);
-      if(!isNaN(s) && !isNaN(e) && e>=s) delta.innerHTML = `<div class="num">${(e-s).toLocaleString('it-IT')} km</div><div class="lbl">percorsi in giornata</div>`;
-      else delta.innerHTML = `<div class="num" style="color:var(--ink-faint)">—</div><div class="lbl">inserisci km inizio e fine</div>`;
-    }
-    card.appendChild(delta); container.appendChild(card); renderDelta();
-    function scheduleSave(){
-      clearTimeout(kmCardTO);
-      kmCardTO = setTimeout(async ()=>{
-        const s = document.getElementById('kmStart').value, e = document.getElementById('kmFine').value;
-        const d = ensureDay(dayKey);
-        d.kmStart = s===''?null:parseFloat(s); d.kmEnd = e===''?null:parseFloat(e);
-        touchDay(d);
-        await saveState();
-      }, 500);
-    }
-    function salvaSubito(){
-      clearTimeout(kmCardTO);
-      const s = document.getElementById('kmStart').value, e = document.getElementById('kmFine').value;
-      const d = ensureDay(dayKey);
-      d.kmStart = s===''?null:parseFloat(s); d.kmEnd = e===''?null:parseFloat(e);
-      touchDay(d);
-      saveState();
-    }
-    document.getElementById('kmStart').addEventListener('input', ()=>{ kmAutoRiempiti.add(dayKey); renderDelta(); scheduleSave(); });
-    document.getElementById('kmFine').addEventListener('input', ()=>{ renderDelta(); scheduleSave(); });
-    document.getElementById('kmStart').addEventListener('blur', salvaSubito);
-    document.getElementById('kmFine').addEventListener('blur', salvaSubito);
-  }
 
   function renderDeleteDayCard(container, dayKey){
     const hasData = !!state.days[dayKey];
@@ -3479,7 +3430,6 @@
     if(e.tipo==='carburante') return 'carburante';
     return 'servizi_vari';
   }
-  function isCarburante(e){ return e.kind==='spesa' && spesaCategoria(e)==='carburante'; }
 
   // ---------- Spese ricorrenti ----------
   function nextMonthKey(mkey){
@@ -5206,7 +5156,6 @@
     btn.disabled = false;
   }
 
-  function truncateText(s, n){ s=s||''; return s.length>n ? s.slice(0,n-1)+'…' : s; }
 
   // Helvetica standard accetta solo WinAnsi: un carattere strano letto dall'OCR
   // farebbe fallire tutta la generazione del PDF, quindi ripuliamo prima.
@@ -8177,22 +8126,6 @@
     document.getElementById('repCategorieChips').style.display = showCategoria ? 'flex' : 'none';
   }
 
-  function buildExtraToggles(){
-    const wrap = document.getElementById('repExtraToggles');
-    wrap.innerHTML='';
-    const items = [
-      { key:'km', label:'Chilometri percorsi', def:true },
-      { key:'ore', label:'Ore lavorate', def:true },
-      { key:'tasse', label:'Dichiarazione fiscale (solo mese/anno interi)', def:false },
-      { key:'scadenze', label:'Scadenze imminenti', def:false }
-    ];
-    items.forEach(it=>{
-      const row = document.createElement('div'); row.className='method-toggle-row';
-      row.innerHTML = `<span class="name">${it.label}</span>
-        <label class="switch"><input type="checkbox" data-ex="${it.key}" ${it.def?'checked':''}><span class="track"></span><span class="thumb"></span></label>`;
-      wrap.appendChild(row);
-    });
-  }
 
   function openReportSheet(){
     repTipoMovimento = 'entrambi';
@@ -8382,28 +8315,6 @@
       box.textContent = `${list.length} giorni lavorati senza km finale: ${date}. I chilometri di queste giornate non entrano nei totali — aprili e completa il km fine.`;
       box.style.color = 'var(--red, #c4453b)';
     }
-  }
-  // Giorni il cui "km inizio" è più basso di una lettura già registrata in un giorno precedente.
-  // È fisicamente impossibile (il contachilometri non torna indietro) ed è il residuo del vecchio
-  // riporto sbagliato: la conseguenza è che i km di quella giornata risultano gonfiati di centinaia
-  // di chilometri. Propongo come valore corretto la lettura più alta registrata prima.
-  function trovaKmIncoerenti(){
-    const out = [];
-    Object.keys(state.days).sort().forEach(k=>{
-      const g = state.days[k];
-      if(!g || typeof g.kmStart!=='number' || g.kmStart<=0) return;
-      const massimoPrima = kmFineGiornoPrecedente(k);
-      if(massimoPrima!=null && g.kmStart < massimoPrima){
-        out.push({
-          dayKey: k,
-          attuale: g.kmStart,
-          proposto: massimoPrima,
-          kmOggiPrima: (typeof g.kmEnd==='number') ? (g.kmEnd - g.kmStart) : null,
-          kmOggiDopo:  (typeof g.kmEnd==='number') ? (g.kmEnd - massimoPrima) : null
-        });
-      }
-    });
-    return out;
   }
   function trovaKmOrfani(){
     const todayKey = dateKey(new Date());
@@ -8946,6 +8857,30 @@
   });
 
   // ---------- Init ----------
+  // ---------- Controllo delle date ----------
+  // Su iPhone basta un tocco sbagliato sulla rotella dell'anno per finire nel 7026 (è già successo).
+  // Per tutti i campi data dell'app accetto solo anni dal 2000 all'anno prossimo: una data fuori da
+  // questo intervallo non arriva nemmeno al salvataggio, il campo torna com'era e compare un avviso.
+  (function controlloDate(){
+    const ANNO_MIN = 2000;
+    const annoMax = ()=> new Date().getFullYear() + 1;
+    const valida = v => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v || ''); return !!m && +m[1] >= ANNO_MIN && +m[1] <= annoMax(); };
+    const prima = new WeakMap();
+    const ricorda = e => { const el = e.target; if(el && el.type === 'date') prima.set(el, el.value); };
+    document.addEventListener('focusin', ricorda, true);
+    document.addEventListener('pointerdown', ricorda, true);
+    function controlla(e){
+      const el = e.target;
+      if(!el || el.type !== 'date' || el.value === '' || valida(el.value)) return;
+      e.stopImmediatePropagation(); e.preventDefault();
+      const vecchio = prima.get(el);
+      el.value = valida(vecchio) ? vecchio : '';
+      showToast(`Data non valida: l'anno deve essere tra ${ANNO_MIN} e ${annoMax()}`);
+    }
+    document.addEventListener('input', controlla, true);
+    document.addEventListener('change', controlla, true);
+  })();
+
   (async function init(){
     try{
       const handled = await authGate();   // true se Supabase è configurato (gestisce login+sync)

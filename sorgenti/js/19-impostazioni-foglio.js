@@ -92,28 +92,6 @@
       box.style.color = 'var(--red, #c4453b)';
     }
   }
-  // Giorni il cui "km inizio" è più basso di una lettura già registrata in un giorno precedente.
-  // È fisicamente impossibile (il contachilometri non torna indietro) ed è il residuo del vecchio
-  // riporto sbagliato: la conseguenza è che i km di quella giornata risultano gonfiati di centinaia
-  // di chilometri. Propongo come valore corretto la lettura più alta registrata prima.
-  function trovaKmIncoerenti(){
-    const out = [];
-    Object.keys(state.days).sort().forEach(k=>{
-      const g = state.days[k];
-      if(!g || typeof g.kmStart!=='number' || g.kmStart<=0) return;
-      const massimoPrima = kmFineGiornoPrecedente(k);
-      if(massimoPrima!=null && g.kmStart < massimoPrima){
-        out.push({
-          dayKey: k,
-          attuale: g.kmStart,
-          proposto: massimoPrima,
-          kmOggiPrima: (typeof g.kmEnd==='number') ? (g.kmEnd - g.kmStart) : null,
-          kmOggiDopo:  (typeof g.kmEnd==='number') ? (g.kmEnd - massimoPrima) : null
-        });
-      }
-    });
-    return out;
-  }
   function trovaKmOrfani(){
     const todayKey = dateKey(new Date());
     const orfani = [];

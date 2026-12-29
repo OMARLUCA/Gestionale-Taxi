@@ -5,7 +5,7 @@
   // non collegati) ne perde il riferimento e un timer "orfano" può scattare più tardi con un valore
   // ormai superato, sovrascrivendo una correzione fatta nel frattempo.
   let shiftStartTO=null, shiftEndTO=null, pauseMinsTO=null, kmSaveTO=null, kmAnnoTO=null;
-  let kmCardTO=null, noteMeseTO=null, medTO=null, ammTO=null, credTO=null, accVersTO=null;
+  let noteMeseTO=null, medTO=null, ammTO=null, credTO=null, accVersTO=null;
   const kmAutoRiempiti = new Set();   // giorni il cui km inizio è già stato proposto in questa sessione
   // Km di partenza da riportare su un nuovo giorno. Il contachilometri può solo salire, quindi
   // prendo la lettura PIÙ ALTA registrata nei giorni precedenti, considerando sia i km fine sia
@@ -532,44 +532,6 @@
     await saveState(); renderMain();
   }
 
-  // ---------- KM card ----------
-  function renderKmCard(container, dayKey, day){
-    const card = document.createElement('div'); card.className='card'; card.innerHTML = `<h2>Chilometri</h2>`;
-    const grid = document.createElement('div'); grid.className='km-grid';
-    grid.innerHTML = `<div class="field"><label>Km inizio</label><input type="number" inputmode="numeric" id="kmStart" value="${day.kmStart ?? ''}"></div>
-      <div class="field"><label>Km fine</label><input type="number" inputmode="numeric" id="kmFine" value="${day.kmEnd ?? ''}"></div>`;
-    card.appendChild(grid);
-    const delta = document.createElement('div'); delta.className='km-delta';
-    function renderDelta(){
-      const s = parseFloat(document.getElementById('kmStart').value);
-      const e = parseFloat(document.getElementById('kmFine').value);
-      if(!isNaN(s) && !isNaN(e) && e>=s) delta.innerHTML = `<div class="num">${(e-s).toLocaleString('it-IT')} km</div><div class="lbl">percorsi in giornata</div>`;
-      else delta.innerHTML = `<div class="num" style="color:var(--ink-faint)">—</div><div class="lbl">inserisci km inizio e fine</div>`;
-    }
-    card.appendChild(delta); container.appendChild(card); renderDelta();
-    function scheduleSave(){
-      clearTimeout(kmCardTO);
-      kmCardTO = setTimeout(async ()=>{
-        const s = document.getElementById('kmStart').value, e = document.getElementById('kmFine').value;
-        const d = ensureDay(dayKey);
-        d.kmStart = s===''?null:parseFloat(s); d.kmEnd = e===''?null:parseFloat(e);
-        touchDay(d);
-        await saveState();
-      }, 500);
-    }
-    function salvaSubito(){
-      clearTimeout(kmCardTO);
-      const s = document.getElementById('kmStart').value, e = document.getElementById('kmFine').value;
-      const d = ensureDay(dayKey);
-      d.kmStart = s===''?null:parseFloat(s); d.kmEnd = e===''?null:parseFloat(e);
-      touchDay(d);
-      saveState();
-    }
-    document.getElementById('kmStart').addEventListener('input', ()=>{ kmAutoRiempiti.add(dayKey); renderDelta(); scheduleSave(); });
-    document.getElementById('kmFine').addEventListener('input', ()=>{ renderDelta(); scheduleSave(); });
-    document.getElementById('kmStart').addEventListener('blur', salvaSubito);
-    document.getElementById('kmFine').addEventListener('blur', salvaSubito);
-  }
 
   function renderDeleteDayCard(container, dayKey){
     const hasData = !!state.days[dayKey];

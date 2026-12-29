@@ -471,22 +471,6 @@
     document.getElementById('repCategorieChips').style.display = showCategoria ? 'flex' : 'none';
   }
 
-  function buildExtraToggles(){
-    const wrap = document.getElementById('repExtraToggles');
-    wrap.innerHTML='';
-    const items = [
-      { key:'km', label:'Chilometri percorsi', def:true },
-      { key:'ore', label:'Ore lavorate', def:true },
-      { key:'tasse', label:'Dichiarazione fiscale (solo mese/anno interi)', def:false },
-      { key:'scadenze', label:'Scadenze imminenti', def:false }
-    ];
-    items.forEach(it=>{
-      const row = document.createElement('div'); row.className='method-toggle-row';
-      row.innerHTML = `<span class="name">${it.label}</span>
-        <label class="switch"><input type="checkbox" data-ex="${it.key}" ${it.def?'checked':''}><span class="track"></span><span class="thumb"></span></label>`;
-      wrap.appendChild(row);
-    });
-  }
 
   function openReportSheet(){
     repTipoMovimento = 'entrambi';

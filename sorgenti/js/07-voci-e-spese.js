@@ -14,7 +14,6 @@
     if(e.tipo==='carburante') return 'carburante';
     return 'servizi_vari';
   }
-  function isCarburante(e){ return e.kind==='spesa' && spesaCategoria(e)==='carburante'; }
 
   // ---------- Spese ricorrenti ----------
   function nextMonthKey(mkey){

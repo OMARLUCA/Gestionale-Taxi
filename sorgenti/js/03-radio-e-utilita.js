@@ -117,13 +117,6 @@
   function isSameDay(a,b){ return dateKey(a)===dateKey(b); }
   function fmtMoney(n){ return (n||0).toLocaleString('it-IT', {minimumFractionDigits:2, maximumFractionDigits:2}); }
   function fmtDateLabel(d){ return `${d.getDate()} ${MESI[d.getMonth()]} ${d.getFullYear()}`; }
-  function fmtDaySub(d){ return `(${GIORNI[d.getDay()]})`; }
-  function durationMinutes(startISO, endISO){
-    if(!startISO) return 0;
-    const start = new Date(startISO).getTime();
-    const end = endISO ? new Date(endISO).getTime() : Date.now();
-    return Math.max(0, Math.round((end-start)/60000));
-  }
   function fmtDuration(mins){ return `${Math.floor(mins/60)}h ${pad(mins%60)}m`; }
   function workedMinutes(day){
     if(!day || !day.shiftStart) return 0;
@@ -135,10 +128,6 @@
                    : (day.pauseStart ? new Date(day.pauseStart).getTime() : Date.now());
     const raw = Math.max(0, Math.round((endPoint - new Date(day.shiftStart).getTime())/60000));
     return Math.max(0, raw - (day.pausedMinutes||0));
-  }
-  function currentPauseMinutes(day){
-    if(!day || !day.pauseStart) return 0;
-    return Math.max(0, Math.round((Date.now() - new Date(day.pauseStart).getTime())/60000));
   }
   function fmtHMS(ms){
     const t = Math.floor(ms/1000);
