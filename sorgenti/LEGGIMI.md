@@ -35,3 +35,9 @@ insieme, nell'ordine di `ORDINE.txt`, nell'unico `index.html` che viene pubblica
 | `js/21-partenza.js` | avvio dell'app |
 | `js/22-riconciliazione-carte.js` | riconciliazione dei pagamenti con carta |
 | `03-coda.html` | installazione come app, chiusura dei fogli col dito |
+
+## Codice illeggibile
+
+`python3 build.py` rende illeggibile il codice nell'`index.html` pubblicato (nomi accorciati, niente
+commenti), con in cima l'avviso di copyright. Le sezioni qui restano in chiaro. Serve Node con il
+pacchetto `terser` (`npm i terser`). Per una copia in chiaro da controllare: `python3 build.py --leggibile`.
