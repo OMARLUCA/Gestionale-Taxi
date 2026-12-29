@@ -7,7 +7,7 @@
 /* Gestionale Taxi — Service Worker
    Alza il numero di versione quando cambi index.html o gli asset,
    così il vecchio cache viene ripulito e i client prendono la nuova versione. */
-const VERSION = 'taxi31-v44';
+const VERSION = 'taxi31-v45';
 const SHELL_CACHE = 'shell-' + VERSION;
 const RUNTIME_CACHE = 'runtime-' + VERSION;
 
@@ -36,7 +36,9 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) => Promise.all(
-      keys.filter((k) => k !== SHELL_CACHE && k !== RUNTIME_CACHE)
+      // Tolgo solo le MIE cassette vecchie (shell-taxi31…, runtime-taxi31…): quelle della versione di prova,
+      // che vive sullo stesso indirizzo omarluca.github.io, non le tocco.
+      keys.filter((k) => /^(shell|runtime)-taxi31-/.test(k) && k !== SHELL_CACHE && k !== RUNTIME_CACHE)
           .map((k) => caches.delete(k))
     )).then(() => self.clients.claim())
   );

@@ -6,8 +6,12 @@
   const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImV1dnlqcmZ3b2pja2dxdHZqY2RhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODUwNjkwMDgsImV4cCI6MjEwMDY0NTAwOH0.aRcPqN0vcMr82X2gaGFOYLHJaImoH9LY3ErxDOJU-8o';
 
   const sb = (SUPABASE_URL && SUPABASE_ANON_KEY && window.supabase)
-    ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+    ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY,
+        AMBIENTE.chiaveAccesso ? { auth: { storageKey: AMBIENTE.chiaveAccesso } } : undefined)
     : null;
+  // Nome vero della tabella: nella versione di prova le tabelle hanno un nome diverso (es. prova_registro),
+  // così non c'è nessun modo di leggere o scrivere i dati veri.
+  function TAB(nome){ return (AMBIENTE.tabelle && AMBIENTE.tabelle[nome]) || nome; }
   function cloudOn(){ return !!sb; }
 
   let currentUser = null;
@@ -192,7 +196,7 @@
     if(!navigator.onLine){ box.textContent = 'Sei offline: il controllo si può fare solo con internet.'; return; }
     try{
       if(azione === 'salva'){ clearTimeout(cloudTimer); for(let i=0; i<20 && cloudBusy; i++) await new Promise(r=>setTimeout(r,250)); await cloudPush(false); }
-      const { data: riga, error } = await sb.from('registro').select('data, updated_at').eq('user_id', currentUser.id).maybeSingle();
+      const { data: riga, error } = await sb.from(TAB('registro')).select('data, updated_at').eq('user_id', currentUser.id).maybeSingle();
       if(error) throw error;
       if(azione === 'recupera' && riga && riga.data){
         const n = recuperaDaCloud(riga.data);
@@ -244,7 +248,7 @@
     try{
       setPill('Sincronizzo…');
       const { data, error } = await sb
-        .from('registro').select('data, updated_at')
+        .from(TAB('registro')).select('data, updated_at')
         .eq('user_id', currentUser.id).maybeSingle();
       if(error) throw error;
       const remote    = (data && data.data) ? data.data : null;
@@ -321,7 +325,7 @@
       for(let tentativo=0; tentativo<4 && !scritto; tentativo++){
         let letto = null, lettoOk = false;
         try{
-          const { data: riga, error: errLettura } = await sb.from('registro').select('data, updated_at')
+          const { data: riga, error: errLettura } = await sb.from(TAB('registro')).select('data, updated_at')
             .eq('user_id', currentUser.id).maybeSingle();
           if(!errLettura){ lettoOk = true; letto = riga; }
           const recuperate = (lettoOk && riga && riga.data) ? recuperaDaCloud(riga.data) : 0;
@@ -335,13 +339,13 @@
         }catch(_){ /* lettura non riuscita: nessuna unione */ }
         const adesso = new Date().toISOString();
         if(lettoOk && letto && letto.updated_at){
-          const { data: ok, error } = await sb.from('registro').update({ data: state, updated_at: adesso })
+          const { data: ok, error } = await sb.from(TAB('registro')).update({ data: state, updated_at: adesso })
             .eq('user_id', currentUser.id).eq('updated_at', letto.updated_at).select('user_id');
           if(error) throw error;
           if(ok && ok.length){ scritto = true; ultimoCloudAt = adesso; }
           else await new Promise(r=> setTimeout(r, 250 + Math.random()*400));
         } else {
-          const { error } = await sb.from('registro').upsert({ user_id: currentUser.id, data: state, updated_at: adesso }, { onConflict:'user_id' });
+          const { error } = await sb.from(TAB('registro')).upsert({ user_id: currentUser.id, data: state, updated_at: adesso }, { onConflict:'user_id' });
           if(error) throw error;
           scritto = true; ultimoCloudAt = adesso;
         }
@@ -359,7 +363,7 @@
     if(!cloudOn() || !currentUser || cloudBusy || controlloCloudInCorso || document.visibilityState!=='visible') return;
     controlloCloudInCorso = true;
     try{
-      const { data, error } = await sb.from('registro').select('updated_at').eq('user_id', currentUser.id).maybeSingle();
+      const { data, error } = await sb.from(TAB('registro')).select('updated_at').eq('user_id', currentUser.id).maybeSingle();
       if(!error && data && data.updated_at && ultimoCloudAt && new Date(data.updated_at).getTime() > new Date(ultimoCloudAt).getTime()){
         const scrivendo = document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
         if(!scrivendo && !document.querySelector('.overlay.show')) await cloudPull();
@@ -389,7 +393,7 @@
     const box = document.getElementById('siriBox'); if(!box) return;
     box.textContent = 'Controllo…';
     try{
-      const { data, error } = await sb.from('voce_chiavi').select('chiave').eq('user_id', currentUser.id);
+      const { data, error } = await sb.from(TAB('voce_chiavi')).select('chiave').eq('user_id', currentUser.id);
       if(error) throw error;
       if(data && data.length){
         const ind = BOT_URL + '?voce=' + data[0].chiave;
@@ -407,11 +411,11 @@
   }
   async function siriNuovo(){
     try{
-      await sb.from('voce_chiavi').delete().eq('user_id', currentUser.id);
+      await sb.from(TAB('voce_chiavi')).delete().eq('user_id', currentUser.id);
       const rnd = new Uint8Array(24); crypto.getRandomValues(rnd);
       const chiave = Array.from(rnd).map(b=>b.toString(16).padStart(2,'0')).join('');
       const n = new Uint32Array(1); crypto.getRandomValues(n);
-      const { error } = await sb.from('voce_chiavi').insert({ chiave, user_id: currentUser.id, chat_id: -(1 + (n[0] % 2000000000)) });
+      const { error } = await sb.from(TAB('voce_chiavi')).insert({ chiave, user_id: currentUser.id, chat_id: -(1 + (n[0] % 2000000000)) });
       if(error) throw error;
     }catch(e){ console.error(e); showToast('Non riuscito, riprova'); }
     siriStato();
@@ -430,7 +434,7 @@
     const box = document.getElementById('vocaleBox'); if(!box) return;
     box.textContent = 'Controllo…';
     try{
-      const { data, error } = await sb.from('telegram_collegamenti').select('chat_id, nome, collegato_il').eq('user_id', currentUser.id);
+      const { data, error } = await sb.from(TAB('telegram_collegamenti')).select('chat_id, nome, collegato_il').eq('user_id', currentUser.id);
       if(error) throw error;
       if(data && data.length){
         const c = data[0];
@@ -452,7 +456,7 @@
       const token = Array.from(rnd).map(b=>b.toString(16).padStart(2,'0')).join('');
       const n = new Uint32Array(1); crypto.getRandomValues(n);
       const codice = String(100000 + (n[0] % 900000));
-      const { error } = await sb.from('telegram_codici').insert({ token, codice, user_id: currentUser.id });
+      const { error } = await sb.from(TAB('telegram_codici')).insert({ token, codice, user_id: currentUser.id });
       if(error) throw error;
       const nome = await vocaleNomeBot();
       const link = nome ? `https://t.me/${nome}?start=${token}` : null;
@@ -469,7 +473,7 @@
   async function vocaleScollega(){
     const ok = await askConfirm('Scollegare Telegram?', 'Il bot non potrà più salvare niente nel tuo account finché non lo ricolleghi.', 'Scollega');
     if(!ok) return;
-    const { error } = await sb.from('telegram_collegamenti').delete().eq('user_id', currentUser.id);
+    const { error } = await sb.from(TAB('telegram_collegamenti')).delete().eq('user_id', currentUser.id);
     showToast(error ? 'Non riuscito, riprova' : 'Telegram scollegato');
     vocaleStato();
   }

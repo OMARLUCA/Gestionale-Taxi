@@ -20,7 +20,7 @@
   function pstPuoModificare(){ return !pstComune.attivo || pstComune.admin; }
   async function pstAggiornaComune(id, campi){
     try{
-      const { data, error } = await sb.from('posteggi_comuni').update(Object.assign({}, campi, { updated_at: new Date().toISOString() })).eq('id', id).select('id');
+      const { data, error } = await sb.from(TAB('posteggi_comuni')).update(Object.assign({}, campi, { updated_at: new Date().toISOString() })).eq('id', id).select('id');
       if(error || !data || !data.length) throw error || new Error('nessuna riga');
       return true;
     }catch(e){ console.error('posteggi_comuni update', e); showToast('Modifica non riuscita: controlla la connessione'); return false; }
@@ -30,12 +30,12 @@
     if(!forza && Date.now() - pstComune.ultimo < 60000) return;
     pstComune.inCorso = true;
     try{
-      const { data: righe, error } = await sb.from('posteggi_comuni').select('id, nome, lat, lng, raggio, eliminato, created_at');
+      const { data: righe, error } = await sb.from(TAB('posteggi_comuni')).select('id, nome, lat, lng, raggio, eliminato, created_at');
       if(error) throw error;
       pstComune.attivo = true;
       pstComune.ultimo = Date.now();
       try{
-        const { data: adm } = await sb.from('posteggi_admin').select('user_id').eq('user_id', currentUser.id).maybeSingle();
+        const { data: adm } = await sb.from(TAB('posteggi_admin')).select('user_id').eq('user_id', currentUser.id).maybeSingle();
         pstComune.admin = !!adm;
       }catch(_){ pstComune.admin = false; }
       state.posteggi = state.posteggi || [];
@@ -64,7 +64,7 @@
       // Non li tolgo mai da qui, anche se il caricamento non riesce: riproverò la volta dopo.
       const daCaricare = state.posteggi.filter(p=> !sulServer.has(p.id) && !state.posteggiEliminati.includes(p.id));
       if(daCaricare.length){
-        const { error: errIns } = await sb.from('posteggi_comuni').upsert(
+        const { error: errIns } = await sb.from(TAB('posteggi_comuni')).upsert(
           daCaricare.map(p=>({ id:p.id, nome:p.nome, lat:p.lat, lng:p.lng, raggio:p.raggio||100 })),
           { onConflict:'id', ignoreDuplicates:true });
         if(errIns) console.error('posteggi_comuni insert', errIns);
