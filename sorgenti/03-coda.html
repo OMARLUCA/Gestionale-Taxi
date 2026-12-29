@@ -1,0 +1,132 @@
+<script>
+  // Registrazione PWA (offline + installabile). Richiede HTTPS e file nella stessa cartella.
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', function(){
+      navigator.serviceWorker.register('./sw.js').catch(function(err){
+        console.warn('Service worker non registrato:', err);
+      });
+    });
+  }
+</script>
+<!-- build: 2026-08-11 07:05 -->
+
+<script>
+/* Chiudere i fogli trascinandoli verso il basso, come su iPhone.
+   Il foglio segue il dito; se lo trascini abbastanza o con un colpo veloce si chiude con la sua X,
+   altrimenti torna su con un effetto molla. Parte solo se il contenuto del foglio è già in cima. */
+(function(){
+  var riduci = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var st = null;
+  function scorribileSopra(el, sheet){
+    while(el && el !== sheet){ if(el.scrollHeight > el.clientHeight + 2 && el.scrollTop > 0) return true; el = el.parentElement; }
+    return sheet.scrollTop > 0;
+  }
+  document.addEventListener('touchstart', function(e){
+    var sheet = e.target.closest && e.target.closest('.overlay.show .sheet');
+    if(!sheet || e.touches.length !== 1) return;
+    var chiudi = sheet.querySelector('.sheet-head button');
+    if(!chiudi) return;
+    if(e.target.closest('input, textarea, select, [contenteditable]')) return;
+    st = { sheet: sheet, ov: sheet.closest('.overlay'), chiudi: chiudi, y0: e.touches[0].clientY, x0: e.touches[0].clientX, t0: Date.now(), dy: 0, attivo: false, inCima: !scorribileSopra(e.target, sheet), lastY: e.touches[0].clientY, lastT: Date.now(), v: 0 };
+  }, { passive: true });
+  document.addEventListener('touchmove', function(e){
+    if(!st) return;
+    var y = e.touches[0].clientY, dy = y - st.y0, dx = e.touches[0].clientX - st.x0;
+    if(!st.attivo){
+      if(!st.inCima || dy <= 6 || Math.abs(dx) > Math.abs(dy)){ if(Math.abs(dy) > 6 || Math.abs(dx) > 6) st = null; return; }
+      st.attivo = true; st.sheet.classList.add('trascina'); st.ov.classList.add('trascina');
+    }
+    e.preventDefault();
+    var now = Date.now(); st.v = (y - st.lastY) / Math.max(1, now - st.lastT); st.lastY = y; st.lastT = now;
+    st.dy = Math.max(0, dy);
+    st.sheet.style.transform = 'translateY(' + st.dy + 'px)';
+    var h = st.sheet.offsetHeight || 600;
+    st.ov.style.opacity = String(Math.max(0.25, 1 - st.dy / h * 0.8));
+  }, { passive: false });
+  function fine(){
+    if(!st) return;
+    var s = st; st = null;
+    if(!s.attivo) return;
+    s.sheet.classList.remove('trascina'); s.ov.classList.remove('trascina');
+    var h = s.sheet.offsetHeight || 600;
+    var chiudi = s.dy > Math.min(160, h * 0.28) || s.v > 0.6;
+    s.sheet.style.transition = riduci ? 'none' : 'transform .32s cubic-bezier(.2,.9,.25,1)';
+    s.ov.style.transition = 'opacity .25s ease';
+    if(chiudi){
+      s.sheet.style.transform = 'translateY(100%)';
+      s.ov.style.opacity = '0';
+      setTimeout(function(){
+        s.chiudi.click();
+        setTimeout(function(){ s.sheet.style.transform = ''; s.sheet.style.transition = ''; s.ov.style.opacity = ''; s.ov.style.transition = ''; }, 60);
+      }, riduci ? 0 : 220);
+    } else {
+      s.sheet.style.transform = '';
+      s.ov.style.opacity = '';
+      setTimeout(function(){ s.sheet.style.transition = ''; s.ov.style.transition = ''; }, 340);
+    }
+  }
+  document.addEventListener('touchend', fine, { passive: true });
+  document.addEventListener('touchcancel', fine, { passive: true });
+})();
+</script>
+
+<script>
+/* Cambio sezione scorrendo dal bordo dello schermo (la barra in basso funziona come prima).
+   Dal bordo destro verso sinistra: sezione successiva. Dal bordo sinistro verso destra: precedente.
+   Parte solo se il dito inizia entro 28 px dal bordo e il gesto è nettamente orizzontale. */
+(function(){
+  var ORDINE = ['oggi','scansioni','riepilogo','corrispettivi'];
+  var BORDO = 28, MINIMO = 70;
+  var g = null;
+  function aperto(){ return document.querySelector('.overlay.show, .altro-popover.show'); }
+  document.addEventListener('touchstart', function(e){
+    if(e.touches.length !== 1 || aperto()) { g = null; return; }
+    var x = e.touches[0].clientX, w = window.innerWidth;
+    var lato = x <= BORDO ? 'sx' : (x >= w - BORDO ? 'dx' : null);
+    if(!lato){ g = null; return; }
+    g = { lato: lato, x0: x, y0: e.touches[0].clientY, fatto: false };
+  }, { passive: true });
+  document.addEventListener('touchmove', function(e){
+    if(!g || g.fatto) return;
+    var dx = e.touches[0].clientX - g.x0, dy = e.touches[0].clientY - g.y0;
+    if(Math.abs(dy) > 40 && Math.abs(dy) > Math.abs(dx)){ g = null; return; }
+    if(Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.5) e.preventDefault();
+  }, { passive: false });
+  document.addEventListener('touchend', function(e){
+    if(!g) return;
+    var t = e.changedTouches[0], dx = t.clientX - g.x0, dy = t.clientY - g.y0, lato = g.lato; g = null;
+    if(Math.abs(dx) < MINIMO || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+    var verso = (lato === 'dx' && dx < 0) ? 1 : (lato === 'sx' && dx > 0) ? -1 : 0;
+    if(!verso) return;
+    var attiva = document.querySelector('.bottom-tabs > button.active[data-tab]');
+    var i = attiva ? ORDINE.indexOf(attiva.dataset.tab) : -1;
+    if(i < 0) i = verso > 0 ? -1 : ORDINE.length; // da una sezione di "Altro": avanti va a Oggi, indietro a Corrispettivi
+    var j = i + verso;
+    if(j < 0 || j >= ORDINE.length) return;
+    var btn = document.querySelector('.bottom-tabs > button[data-tab="' + ORDINE[j] + '"]');
+    if(!btn) return;
+    btn.click();
+    var m = document.getElementById('mainArea');
+    if(m){ m.classList.remove('entra-dx','entra-sx'); void m.offsetWidth; m.classList.add(verso > 0 ? 'entra-dx' : 'entra-sx'); setTimeout(function(){ m.classList.remove('entra-dx','entra-sx'); }, 320); }
+  }, { passive: true });
+  document.addEventListener('touchcancel', function(){ g = null; }, { passive: true });
+})();
+</script>
+
+<script>
+/* Rientrando nell'app (dopo esserne usciti almeno 5 secondi) la pagina riparte dall'alto, dal Duomo.
+   Non si muove se un foglio è aperto o se si stava scrivendo in un campo. */
+(function(){
+  var uscitaAlle = 0;
+  document.addEventListener('visibilitychange', function(){
+    if(document.visibilityState === 'hidden'){ uscitaAlle = Date.now(); return; }
+    if(!uscitaAlle || Date.now() - uscitaAlle < 5000) return;
+    if(document.querySelector('.overlay.show, .altro-popover.show')) return;
+    var a = document.activeElement;
+    if(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return;
+    window.scrollTo(0, 0);
+  });
+})();
+</script>
+</body>
+</html>

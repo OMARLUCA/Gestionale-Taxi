@@ -1,0 +1,28 @@
+</style>
+<script src="./supabase.min.js"></script>
+<script>window.supabase || document.write('<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"><\/script>');</script>
+<script>
+  // Librerie pesanti (PDF ~0,5 MB, Excel ~0,9 MB, ZIP, lettura foto): servono solo per esportare,
+  // importare o scansionare, quindi NON si caricano all'apertura. Partono da sole qualche secondo
+  // dopo che l'app è a schermo, oppure subito quando servono.
+  (function(){
+    const LIBS = [
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js',
+      'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js'
+    ];
+    let promessa = null;
+    const una = url => new Promise(res=>{
+      if(document.querySelector('script[src="'+url+'"]')){ res(); return; }
+      const t = document.createElement('script'); t.src = url; t.async = true;
+      t.onload = ()=> res(); t.onerror = ()=> res(); document.head.appendChild(t);
+    });
+    window.caricaLibrerie = function(){
+      if(!promessa) promessa = Promise.all(LIBS.map(una)).then(()=>{ if(!window.PDFLib || !window.XLSX || !window.JSZip) promessa = null; });
+      return promessa || Promise.resolve();
+    };
+    window.addEventListener('load', ()=> setTimeout(()=> window.caricaLibrerie(), 2500));
+  })();
+</script>
+</head>

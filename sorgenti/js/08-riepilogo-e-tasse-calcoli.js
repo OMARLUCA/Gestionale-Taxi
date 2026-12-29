@@ -1,0 +1,252 @@
+  // ---------- Aggregation ----------
+  function aggregateEntries(prefix){
+    // returns totals over all days whose key starts with prefix (YYYY-MM or YYYY)
+    let km=0, mins=0;
+    const byTipo = { posteggio:0, radio:0, prenotazione:0 };
+    const byTipoCount = { posteggio:0, radio:0, prenotazione:0 };
+    const byMetodoEntrata = {}; METODI.forEach(m=>byMetodoEntrata[m]=0);
+    const byMetodoEntrataCount = {}; METODI.forEach(m=>byMetodoEntrataCount[m]=0);
+    const byCategoria = {};
+    const byCategoriaCount = {};
+    let carburanteReale=0, carburanteCartaReale=0, altreSpese=0, entrate=0, speseTot=0;
+    const appPerRadio = {};
+    for(const [key, day] of Object.entries(state.days)){
+      if(!key.startsWith(prefix)) continue;
+      if(typeof day.kmStart==='number' && typeof day.kmEnd==='number' && day.kmEnd>=day.kmStart) km += (day.kmEnd-day.kmStart);
+      if(day.shiftStart && day.shiftEnd) mins += workedMinutes(day);
+      for(const e of (day.entries||[])){
+        if(e.kind==='entrata'){
+          entrate += e.importo;
+          if(byTipo.hasOwnProperty(e.tipo)){ byTipo[e.tipo]+=e.importo; byTipoCount[e.tipo]++; }
+          if(byMetodoEntrata.hasOwnProperty(e.metodo)){ byMetodoEntrata[e.metodo]+=e.importo; byMetodoEntrataCount[e.metodo]++; }
+          if(e.metodo==='app'){ const r = radioIn(key); const x = appPerRadio[r] || (appPerRadio[r]={sum:0,n:0}); x.sum+=e.importo; x.n++; }
+        } else {
+          speseTot += e.importo;
+          const cat = spesaCategoria(e);
+          byCategoria[cat] = (byCategoria[cat]||0) + e.importo;
+          byCategoriaCount[cat] = (byCategoriaCount[cat]||0) + 1;
+          if(cat==='carburante'){ carburanteReale += e.importo; if(e.metodo==='carta') carburanteCartaReale += e.importo; }
+          else altreSpese += e.importo;
+        }
+      }
+    }
+    return { km, mins, byTipo, byTipoCount, byMetodoEntrata, byMetodoEntrataCount, byCategoria, byCategoriaCount, carburanteReale, carburanteCartaReale, altreSpese, entrate, speseTot, appPerRadio };
+  }
+
+  function aggregateRange(fromKey, toKey){
+    let km=0, mins=0;
+    const byTipo = { posteggio:0, radio:0, prenotazione:0 };
+    const byMetodoEntrata = {}; METODI.forEach(m=>byMetodoEntrata[m]=0);
+    const byCategoria = {};
+    let carburanteReale=0, altreSpese=0, entrate=0, speseTot=0, giorniConTurno=0;
+    for(const [key, day] of Object.entries(state.days)){
+      if(key<fromKey || key>toKey) continue;
+      if(typeof day.kmStart==='number' && typeof day.kmEnd==='number' && day.kmEnd>=day.kmStart) km += (day.kmEnd-day.kmStart);
+      if(day.shiftStart && day.shiftEnd){ mins += workedMinutes(day); giorniConTurno++; }
+      for(const e of (day.entries||[])){
+        if(e.kind==='entrata'){
+          entrate += e.importo;
+          if(byTipo.hasOwnProperty(e.tipo)) byTipo[e.tipo]+=e.importo;
+          if(byMetodoEntrata.hasOwnProperty(e.metodo)) byMetodoEntrata[e.metodo]+=e.importo;
+        } else {
+          speseTot += e.importo;
+          const cat = spesaCategoria(e);
+          byCategoria[cat] = (byCategoria[cat]||0) + e.importo;
+          if(cat==='carburante') carburanteReale += e.importo;
+          else altreSpese += e.importo;
+        }
+      }
+    }
+    return { km, mins, byTipo, byMetodoEntrata, byCategoria, carburanteReale, altreSpese, entrate, speseTot, giorniConTurno };
+  }
+
+  // ---------- Riepilogo ----------
+  // Quanto si deve dare a radio e app: per ogni corsa vale la percentuale in vigore quel giorno.
+  function calcolaDaCorrispondere(prefix){
+    const per = {};
+    Object.keys(state.days||{}).forEach(k=>{
+      if(!k.startsWith(prefix)) return;
+      ((state.days[k]||{}).entries||[]).forEach(e=>{
+        if(!e || e.kind!=='entrata') return;
+        const pct = pctPer(e.metodo, k);
+        if(!(pct>0)) return;
+        const r = per[e.metodo] || (per[e.metodo] = { n:0, incasso:0, dovuto:0, pcts:new Set() });
+        r.n++; r.incasso += e.importo||0; r.dovuto += (e.importo||0)*pct/100; r.pcts.add(pct);
+      });
+    });
+    return per;
+  }
+  function renderDaCorrispondere(container, monthPrefix, yearPrefix){
+    const blocco = (titolo, per)=>{
+      const righe = METODI.filter(mm=> per[mm]);
+      if(!righe.length) return `<div class="subnote" style="margin:4px 0 10px;">${titolo}: niente da corrispondere.</div>`;
+      const tot = righe.reduce((s,mm)=> s+per[mm].dovuto, 0);
+      return `<div style="font-size:11px; font-weight:700; color:var(--ink-faint); text-transform:uppercase; letter-spacing:0.05em; margin:6px 0 2px;">${titolo}</div>` +
+        righe.map(mm=>{ const r = per[mm]; const p = [...r.pcts].map(x=>String(x).replace('.',',')+'%').join(' / ');
+          return `<div class="kv-row"><span class="k">${escapeHtml(mm==='app' ? radioConf().app : (METODO_LABEL[mm]||mm))} <span style="color:var(--ink-faint); font-weight:400; font-size:0.8em;">(${r.n} · ${fmtMoney(r.incasso)} € · ${p})</span></span><span class="v">${fmtMoney(r.dovuto)} €</span></div>`; }).join('') +
+        `<div class="kv-row" style="font-weight:700;"><span class="k">Totale da dare</span><span class="v">${fmtMoney(tot)} €</span></div>`;
+    };
+    const mese = calcolaDaCorrispondere(monthPrefix), anno = calcolaDaCorrispondere(yearPrefix);
+    if(!Object.keys(anno).length && !metodiConPercentuale().some(mm=> pctPer(mm, dateKey(new Date()))>0)) return;
+    const card = document.createElement('div'); card.className='card';
+    card.innerHTML = `<h2>Da corrispondere</h2>` + blocco(MESI_FULL[riepilogoMonth.getMonth()]+' '+riepilogoMonth.getFullYear(), mese) + blocco('Anno '+yearPrefix, anno) +
+      `<div class="subnote" style="margin-top:6px;">Calcolato sulle corse con una percentuale impostata in Impostazioni → Radio e app. Solo promemoria: non entra nelle spese.</div>`;
+    container.appendChild(card);
+  }
+
+  function renderRiepilogo(container){
+    const monthPrefix = monthKey(riepilogoMonth);
+    const yearPrefix = `${riepilogoMonth.getFullYear()}`;
+    const m = aggregateEntries(monthPrefix);
+    const y = aggregateEntries(yearPrefix);
+
+    const nav = document.createElement('div'); nav.className='month-nav';
+    nav.innerHTML = `<button id="rPrev">‹</button><div class="lbl">${MESI_FULL[riepilogoMonth.getMonth()]} ${riepilogoMonth.getFullYear()}</div><button id="rNext">›</button>`;
+    container.appendChild(nav);
+    nav.querySelector('#rPrev').addEventListener('click', ()=>{ riepilogoMonth.setMonth(riepilogoMonth.getMonth()-1); renderMain(); });
+    nav.querySelector('#rNext').addEventListener('click', ()=>{ riepilogoMonth.setMonth(riepilogoMonth.getMonth()+1); renderMain(); });
+
+    const oreMese = m.mins/60;
+    const mediaOraria = oreMese > 0 ? (m.entrate/oreMese) : null;
+    const resaKm = m.km > 0 ? (m.entrate/m.km) : null;
+
+    const card1 = document.createElement('div'); card1.className='card';
+    card1.innerHTML = `<h2>Mese in corso</h2><div class="stat-grid">
+      <div class="stat-box"><div class="lbl">Entrate</div><div class="val green">${fmtMoney(m.entrate)} €</div></div>
+      <div class="stat-box"><div class="lbl">Spese</div><div class="val red">${fmtMoney(m.speseTot)} €</div></div>
+      <div class="stat-box"><div class="lbl">Netto</div><div class="val gold">${fmtMoney(m.entrate-m.speseTot)} €</div></div>
+      <div class="stat-box"><div class="lbl">Km percorsi</div><div class="val">${m.km.toLocaleString('it-IT')} km</div></div>
+      <div class="stat-box"><div class="lbl">Ore lavorate</div><div class="val">${fmtDuration(m.mins)}</div></div>
+      <div class="stat-box"><div class="lbl">Giorni con turno</div><div class="val">${Object.entries(state.days).filter(([k,d])=>k.startsWith(monthPrefix)&&d.shiftStart).length}</div></div>
+      <div class="stat-box"><div class="lbl">Media oraria</div><div class="val">${mediaOraria!=null ? fmtMoney(mediaOraria)+' €/h' : '—'}</div></div>
+      <div class="stat-box"><div class="lbl">Resa al km</div><div class="val">${resaKm!=null ? fmtMoney(resaKm)+' €/km' : '—'}</div></div>
+    </div>`;
+    container.appendChild(card1);
+
+    renderTipologiaMetodoBreakdown(container, m, 'mese');
+    renderDaCorrispondere(container, monthPrefix, yearPrefix);
+
+    const catEntries = Object.entries(m.byCategoria).filter(([k,v])=>v>0).sort((a,b)=>b[1]-a[1]);
+    if(catEntries.length>0){
+      const card3b = document.createElement('div'); card3b.className='card'; card3b.innerHTML = `<h2>Spese per categoria · mese</h2>`;
+      catEntries.forEach(([cat,val])=>{
+        const r = document.createElement('div'); r.className='kv-row';
+        r.innerHTML = `<span class="k">${CATEGORIA_LABEL[cat]||'Spesa'} <span style="color:var(--ink-faint); font-weight:400; font-size:0.75em;">(${m.byCategoriaCount[cat]||0})</span></span><span class="v">${fmtMoney(val)} €</span>`;
+        card3b.appendChild(r);
+      });
+      container.appendChild(card3b);
+    }
+
+    const card4 = document.createElement('div'); card4.className='card';
+    card4.innerHTML = `<h2>Totale anno ${riepilogoMonth.getFullYear()}</h2><div class="stat-grid">
+      <div class="stat-box"><div class="lbl">Netto annuo</div><div class="val gold">${fmtMoney(y.entrate-y.speseTot)} €</div></div>
+      <div class="stat-box"><div class="lbl">Km annui</div><div class="val">${y.km.toLocaleString('it-IT')} km</div></div>
+      <div class="stat-box"><div class="lbl">Entrate</div><div class="val green">${fmtMoney(y.entrate)} €</div></div>
+      <div class="stat-box"><div class="lbl">Spese</div><div class="val red">${fmtMoney(y.speseTot)} €</div></div>
+    </div>`;
+    container.appendChild(card4);
+  }
+
+  // ---------- Tax calc helpers ----------
+  function calcIRPEF(base){
+    if(base<=0) return 0;
+    let imposta = Math.min(base,28000)*0.23;
+    if(base>28000) imposta += (Math.min(base,50000)-28000)*0.33;
+    if(base>50000) imposta += (base-50000)*0.43;
+    return imposta;
+  }
+  function calcINPS(baseImponibile, cfg){
+    const eccedente = Math.max(0, baseImponibile - cfg.minimale);
+    let fisso = cfg.fisso, variabile = eccedente*(cfg.aliquotaEcc/100);
+    if(cfg.riduzione35){ fisso*=0.65; variabile*=0.65; }
+    return fisso+variabile;
+  }
+
+  function monthDeclaration(mkey){
+    const agg = aggregateEntries(mkey);
+    const s = state.settings;
+    let minima = 0;
+    METODI.forEach(m=>{ if(s.tracciato[m]) minima += agg.byMetodoEntrata[m]; });
+    // La dichiarazione è la somma di ciò che risulta nel Registro corrispettivi giorno per giorno
+    // (comprese le correzioni manuali fatte lì): non è più un valore separato da editare qui.
+    let dichiarazione = 0;
+    Object.keys(state.days).forEach(dk=>{ if(dk.startsWith(mkey)) dichiarazione += corrispettivoEffettivoGiorno(dk); });
+    const coefficiente = agg.carburanteReale>0 ? (agg.entrate/agg.carburanteReale) : null;
+    const carburanteDichiarato = coefficiente ? (dichiarazione/coefficiente) : 0;
+    return {
+      incassoReale: agg.entrate,
+      contatoreCash: agg.entrate - minima,
+      minima, dichiarazione,
+      carburanteReale: agg.carburanteReale,
+      carburanteCartaReale: agg.carburanteCartaReale,
+      coefficiente, carburanteDichiarato,
+      altreSpese: agg.altreSpese
+    };
+  }
+
+  function yearTaxSummary(year){
+    let dichiarazioneTot=0, carburanteDichTot=0, altreSpeseTot=0;
+    for(let mo=0; mo<12; mo++){
+      const mkey = `${year}-${pad(mo+1)}`;
+      const d = monthDeclaration(mkey);
+      dichiarazioneTot += d.dichiarazione;
+      carburanteDichTot += d.carburanteDichiarato;
+      altreSpeseTot += d.altreSpese;
+    }
+    const speseMedicheTot = getYearReadonly(`${year}`).speseMediche || 0;
+    const ammortamentoTot = getYearReadonly(`${year}`).ammortamentoAutoveicolo || 0;
+    const s = state.settings;
+    const cfgINPS = { fisso:s.inpsFisso, minimale:s.inpsMinimale, aliquotaEcc:s.inpsAliquotaEcc, riduzione35:s.inpsRiduzione35 };
+    const dirittoCamerale = s.dirittoCamerale || 0;
+
+    // Ordinario: il diritto camerale è un costo deducibile, come le altre spese.
+    const baseAnteInps = Math.max(0, dichiarazioneTot - carburanteDichTot - altreSpeseTot - ammortamentoTot - dirittoCamerale);
+    const inpsOrdinario = calcINPS(baseAnteInps, cfgINPS);
+    const redditoIrpef = Math.max(0, baseAnteInps - inpsOrdinario);
+    const irpefLorda = calcIRPEF(redditoIrpef);
+    const detrMed = (s.detrMedichePerc/100) * Math.max(0, speseMedicheTot - s.franchigiaMediche);
+    const irpefNetta = Math.max(0, irpefLorda - detrMed);
+    // Addizionale regionale: si applica solo nel regime ordinario (il forfettario ne è esente per legge).
+    const addRegionale = s.addRegionaleAttiva ? redditoIrpef * (s.addRegionalePerc/100) : 0;
+    // Il diritto camerale è dovuto in ogni caso, in entrambi i regimi: qui lo riaggiungo come costo reale da versare
+    // (nell'ordinario ha già ridotto l'imponibile sopra, ma va comunque pagato per intero).
+    const totaleOrdinario = irpefNetta + inpsOrdinario + addRegionale + dirittoCamerale;
+
+    // Forfettario: nessuna spesa reale deducibile (il coefficiente di redditività le tiene già conto), niente addizionali.
+    const aliquotaForfEffettiva = s.regimeVantaggio5 ? 5 : s.aliquotaSostitutiva;
+    const redditoForfAnte = dichiarazioneTot * (s.coeffRedditivita/100);
+    const inpsForf = calcINPS(redditoForfAnte, cfgINPS);
+    const redditoSostitutiva = Math.max(0, redditoForfAnte - inpsForf);
+    const impostaSostitutiva = (aliquotaForfEffettiva/100) * redditoSostitutiva;
+    const totaleForf = impostaSostitutiva + inpsForf + dirittoCamerale;
+
+    const credito = getYearReadonly(`${year}`).creditoAnnoPrecedente || 0;
+    const accontiVersati = getYearReadonly(`${year}`).accontiVersati || 0;
+    const sogliaForfettario = 85000;
+    const superaSoglia = dichiarazioneTot > sogliaForfettario;
+    const vicinoSoglia = !superaSoglia && dichiarazioneTot > sogliaForfettario*0.85;
+
+    // Acconti per l'anno successivo: stima semplificata al 100% dell'imposta+INPS eccedente di quest'anno,
+    // versati il 40% a giugno (insieme al saldo) e il 60% a novembre.
+    const accontoOrdinario = irpefNetta + inpsOrdinario + addRegionale;
+    const accontoForf = impostaSostitutiva + inpsForf;
+
+
+    return {
+      dichiarazioneTot, carburanteDichTot, altreSpeseTot, speseMedicheTot, ammortamentoTot, credito, accontiVersati,
+      dirittoCamerale, sogliaForfettario, superaSoglia, vicinoSoglia, aliquotaForfEffettiva,
+      ordinario: { baseAnteInps, inps:inpsOrdinario, redditoIrpef, irpefLorda, detrMed, irpefNetta, addRegionale, totale:totaleOrdinario, totaleNetto:Math.max(0,totaleOrdinario-credito-accontiVersati), acconto:accontoOrdinario, accontoGiugno:accontoOrdinario*0.4, accontoNovembre:accontoOrdinario*0.6 },
+      forfettario: { redditoForfAnte, inps:inpsForf, redditoSostitutiva, impostaSostitutiva, totale:totaleForf, totaleNetto:Math.max(0,totaleForf-credito-accontiVersati), acconto:accontoForf, accontoGiugno:accontoForf*0.4, accontoNovembre:accontoForf*0.6 }
+    };
+  }
+
+  // ---------- Annualità tab ----------
+  function anniConDati(){
+    const anni = new Set([annoSelezionato]);
+    const oggi = new Date().getFullYear();
+    for(let y=2005; y<=oggi; y++) anni.add(y);
+    Object.keys(state.days).forEach(k=> anni.add(parseInt(k.slice(0,4),10)));
+    return [...anni].sort((a,b)=>a-b);
+  }
+
+
