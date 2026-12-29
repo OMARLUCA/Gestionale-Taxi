@@ -14,6 +14,28 @@
   function TAB(nome){ return (AMBIENTE.tabelle && AMBIENTE.tabelle[nome]) || nome; }
   function cloudOn(){ return !!sb; }
 
+  // Registro degli errori: SOLO nella versione di prova (la vera non ha la tabella 'errori' e non scrive niente).
+  // Annota cosa non è andato (dove, messaggio, telefono) così si vede se un salvataggio fallisce di nascosto.
+  const ERRORI_ATTIVI = !!(AMBIENTE.tabelle && AMBIENTE.tabelle.errori);
+  let erroriInviati = 0; const erroriVisti = new Set();
+  function segnalaErrore(dove, e){
+    try{
+      if(!ERRORI_ATTIVI || !sb || !currentUser || erroriInviati >= 20) return;
+      const messaggio = String((e && (e.message || e.reason && e.reason.message)) || e || '').slice(0, 500);
+      const firma = dove + '|' + messaggio;
+      if(erroriVisti.has(firma)) return;
+      erroriVisti.add(firma); erroriInviati++;
+      const dettagli = String((e && (e.stack || (e.reason && e.reason.stack) || e.details || e.hint)) || '').slice(0, 2000);
+      sb.from(TAB('errori')).insert({ dove: String(dove).slice(0, 100), messaggio, dettagli,
+        versione: AMBIENTE.versione || '', dispositivo: (navigator.userAgent || '').slice(0, 300) })
+        .then(()=>{}, ()=>{});
+    }catch(_){}
+  }
+  if(ERRORI_ATTIVI){
+    window.addEventListener('error', ev=> segnalaErrore('pagina', ev.error || ev.message));
+    window.addEventListener('unhandledrejection', ev=> segnalaErrore('promessa', ev.reason));
+  }
+
   let currentUser = null;
   // Chiave di salvataggio locale: se sei loggato, è specifica per il tuo account (per id utente),
   // così due persone che usano lo stesso telefono/browser non si ritrovano mai i dati mescolati.
@@ -282,7 +304,7 @@
       // Altrimenti vince il locale (o sono entrambi vuoti): salvo il locale nel cloud.
       await cloudPush(true);
       pstSyncComuni();
-    }catch(e){ console.error('cloudPull', e); setPill('Cloud non raggiungibile', false); }
+    }catch(e){ console.error('cloudPull', e); segnalaErrore('lettura cloud', e); setPill('Cloud non raggiungibile', false); }
     finally{ segnaPrimaSync(); }
   }
 
@@ -352,7 +374,7 @@
       }
       if(!scritto) throw new Error('Il cloud cambia di continuo: riprovo più tardi');
       if(!silent) setPill('Salvato', true);
-    }catch(e){ console.error('cloudPush', e); setPill('Backup non riuscito', false); }
+    }catch(e){ console.error('cloudPush', e); segnalaErrore('salvataggio cloud', e); setPill('Backup non riuscito', false); }
     finally{ cloudBusy = false; }
   }
 

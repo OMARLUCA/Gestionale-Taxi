@@ -39,6 +39,7 @@ PROVA = {
         'registro': 'prova_registro',
         'posteggi_comuni': 'prova_posteggi_comuni',
         'posteggi_admin': 'prova_posteggi_admin',
+        'errori': 'prova_errori',
         # l'assistente vocale resta solo nella versione vera
         'telegram_codici': 'prova_non_disponibile',
         'telegram_collegamenti': 'prova_non_disponibile',
@@ -58,6 +59,8 @@ def costruisci_prova(html, cartella):
     """Copia di prova, completamente staccata: tabelle prova_*, memoria del telefono con chiavi sue,
     accesso suo e cassetta della cache sua. Va nel repository Gestionale-Taxi-prova."""
     import shutil
+    m = re.search(r"const VERSION = 'taxi31-(v\d+)'", open(os.path.join(QUI, 'sw.js'), encoding='utf-8').read())
+    PROVA['versione'] = 'prova-' + (m.group(1) if m else '?')
     testa = '<script>window.__AMBIENTE = %s;</script>\n' % json.dumps(PROVA, ensure_ascii=False) + STILE_PROVA
     html = html.replace('<meta charset="UTF-8">\n', '<meta charset="UTF-8">\n' + testa, 1)
     html = re.sub(r'<title>(.*?)</title>', r'<title>\1 PROVA</title>', html, count=1)
