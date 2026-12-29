@@ -1,7 +1,13 @@
+/*
+  Gestionale Taxi
+  Copyright (c) 2026 Omar Cazzaniga. Tutti i diritti riservati. All Rights Reserved.
+  Software proprietario: è vietato copiarlo, riprodurlo, modificarlo, distribuirlo o usarlo,
+  in tutto o in parte, senza il permesso scritto dell'autore. Licenza completa nel file LICENSE.
+*/
 /* Gestionale Taxi — Service Worker
    Alza il numero di versione quando cambi index.html o gli asset,
    così il vecchio cache viene ripulito e i client prendono la nuova versione. */
-const VERSION = 'taxi31-v40';
+const VERSION = 'taxi31-v41';
 const SHELL_CACHE = 'shell-' + VERSION;
 const RUNTIME_CACHE = 'runtime-' + VERSION;
 
