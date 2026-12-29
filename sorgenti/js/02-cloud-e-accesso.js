@@ -336,11 +336,56 @@
     return cambiati;
   }
 
+  // ---- Salvataggio di soli pezzi cambiati (per ora SOLO nella versione di prova) ----
+  // Il telefono ricorda com'era il cloud dopo l'ultimo salvataggio fatto da lui (una "fotografia" per giorno
+  // e per voce). Se nessun altro ha scritto nel frattempo, manda solo i giorni e le voci cambiate.
+  // In ogni altro caso (primo avvio, un altro telefono o il bot hanno scritto, errore) fa il salvataggio
+  // completo di sempre, che rilegge e unisce: quindi nel dubbio si torna sempre alla strada sicura.
+  const PARZIALE = AMBIENTE.salvataggioParziale || '';
+  let fotoCloud = null, fotoCloudAt = null;
+  function fotografa(s){
+    const g = {}, a = {}, days = (s && s.days) || {};
+    Object.keys(days).forEach(k=>{ g[k] = JSON.stringify(days[k]); });
+    Object.keys(s || {}).forEach(k=>{ if(k !== 'days') a[k] = JSON.stringify(s[k]); });
+    return { g, a };
+  }
+  function differenze(prima, dopo){
+    const giorni = {}, togliGiorni = [], altro = {}, togliAltro = [];
+    Object.keys(dopo.g).forEach(k=>{ if(prima.g[k] !== dopo.g[k]) giorni[k] = JSON.parse(dopo.g[k]); });
+    Object.keys(prima.g).forEach(k=>{ if(!(k in dopo.g)) togliGiorni.push(k); });
+    Object.keys(dopo.a).forEach(k=>{ if(dopo.a[k] !== undefined && prima.a[k] !== dopo.a[k]) altro[k] = JSON.parse(dopo.a[k]); });
+    Object.keys(prima.a).forEach(k=>{ if(!(k in dopo.a) || dopo.a[k] === undefined) togliAltro.push(k); });
+    const quanti = Object.keys(giorni).length + togliGiorni.length + Object.keys(altro).length + togliAltro.length;
+    return { giorni, togliGiorni, altro, togliAltro, quanti };
+  }
+  async function salvaSoloCambiati(){
+    // true = salvato (o niente da salvare); false = serve il salvataggio completo
+    if(!PARZIALE || !fotoCloud || !fotoCloudAt) return false;
+    try{
+      const { data: riga, error } = await sb.from(TAB('registro')).select('updated_at').eq('user_id', currentUser.id).maybeSingle();
+      if(error || !riga || !riga.updated_at) return false;
+      if(new Date(riga.updated_at).getTime() !== new Date(fotoCloudAt).getTime()) return false;
+      const foto = fotografa(state);
+      const diff = differenze(fotoCloud, foto);
+      if(!diff.quanti) return true;
+      const adesso = new Date().toISOString();
+      const { data: nuovo, error: e2 } = await sb.rpc(PARZIALE, {
+        p_prima: riga.updated_at, p_adesso: adesso,
+        p_giorni: diff.giorni, p_togli_giorni: diff.togliGiorni,
+        p_altro: diff.altro, p_togli_altro: diff.togliAltro });
+      if(e2){ segnalaErrore('salvataggio parziale', e2); return false; }
+      if(!nuovo) return false;
+      fotoCloud = foto; fotoCloudAt = adesso; ultimoCloudAt = adesso;
+      return true;
+    }catch(e){ segnalaErrore('salvataggio parziale', e); return false; }
+  }
+
   async function cloudPush(silent){
     if(!cloudOn() || !currentUser || cloudBusy) return;
     cloudBusy = true;
     try{
       if(!silent) setPill('Salvo nel cloud…');
+      if(await salvaSoloCambiati()){ if(!silent) setPill('Salvato', true); return; }
       // Guardo cosa c'è nel cloud, unisco, e scrivo SOLO se nel frattempo nessuno (un altro telefono o il
       // bot Telegram) l'ha cambiato. Se è cambiato rileggo e riunisco: così non si perde niente.
       let scritto = false;
@@ -360,16 +405,17 @@
           }
         }catch(_){ /* lettura non riuscita: nessuna unione */ }
         const adesso = new Date().toISOString();
+        const fotoInvio = PARZIALE ? fotografa(JSON.parse(JSON.stringify(state))) : null;
         if(lettoOk && letto && letto.updated_at){
           const { data: ok, error } = await sb.from(TAB('registro')).update({ data: state, updated_at: adesso })
             .eq('user_id', currentUser.id).eq('updated_at', letto.updated_at).select('user_id');
           if(error) throw error;
-          if(ok && ok.length){ scritto = true; ultimoCloudAt = adesso; }
+          if(ok && ok.length){ scritto = true; ultimoCloudAt = adesso; fotoCloud = fotoInvio; fotoCloudAt = adesso; }
           else await new Promise(r=> setTimeout(r, 250 + Math.random()*400));
         } else {
           const { error } = await sb.from(TAB('registro')).upsert({ user_id: currentUser.id, data: state, updated_at: adesso }, { onConflict:'user_id' });
           if(error) throw error;
-          scritto = true; ultimoCloudAt = adesso;
+          scritto = true; ultimoCloudAt = adesso; fotoCloud = fotoInvio; fotoCloudAt = adesso;
         }
       }
       if(!scritto) throw new Error('Il cloud cambia di continuo: riprovo più tardi');

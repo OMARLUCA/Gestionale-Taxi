@@ -35,6 +35,7 @@ PROVA = {
     'nome': 'prova',
     'prefissoMemoria': 'prova:',
     'chiaveAccesso': 'sb-prova-accesso',
+    'salvataggioParziale': 'prova_salva_parziale',
     'tabelle': {
         'registro': 'prova_registro',
         'posteggi_comuni': 'prova_posteggi_comuni',
