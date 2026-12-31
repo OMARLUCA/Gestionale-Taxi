@@ -338,9 +338,75 @@
     const nuovaRicorrenza = !formLinkedRicorrenzaId && !!payload.ricorrenzaId;
     await saveState(); closeEntrySheet();
     if(dateChanged) viewDate = targetDate; // mi sposto sul giorno di destinazione per vedere subito la voce spostata
-    if(activeTab!=='oggi') document.querySelector('.tabs button[data-tab="oggi"]').click(); else renderMain();
+    if(speseMeseAperto){ renderMain(); renderSpeseMese(); }
+    else if(activeTab!=='oggi') document.querySelector('.tabs button[data-tab="oggi"]').click(); else renderMain();
     showToast(nuovaRicorrenza ? 'Voce salvata: ripetuta ogni mese da ora in poi' : (dateChanged ? `Voce spostata al ${fmtDateLabel(targetDate)}` : (wasEditing ? 'Voce aggiornata' : 'Voce salvata')));
   });
+
+  // ---------- Spese del mese (dal Riepilogo) ----------
+  // Toccando "Spese" nel Riepilogo si apre l'elenco di tutte le spese del mese, con data e voce.
+  // Da qui si aggiunge una spesa: dopo il salvataggio si torna su questo elenco, già aggiornato.
+  let speseMeseAperto = null; // 'AAAA-MM' quando il riquadro è aperto
+  const overlaySpese = document.getElementById('overlaySpeseMese');
+  function renderSpeseMese(){
+    const pref = speseMeseAperto; if(!pref) return;
+    const [yy, mm] = pref.split('-').map(Number);
+    document.getElementById('speseMeseTitolo').textContent = `Spese · ${MESI_FULL[mm-1]} ${yy}`;
+    const righe = [];
+    Object.entries(state.days).forEach(([k, d])=>{
+      if(!k.startsWith(pref)) return;
+      (d.entries||[]).forEach(e=>{ if(e && e.kind !== 'entrata') righe.push({ k, e }); });
+    });
+    righe.sort((a,b)=> a.k===b.k ? String(b.e.time||'').localeCompare(String(a.e.time||'')) : b.k.localeCompare(a.k));
+    const tot = righe.reduce((s,r)=> s + (Number(r.e.importo)||0), 0);
+    document.getElementById('speseMeseTot').innerHTML =
+      `<span>${righe.length} ${righe.length===1?'spesa':'spese'}</span><b>${fmtMoney(tot)} €</b>`;
+    const lista = document.getElementById('speseMeseLista');
+    if(!righe.length){ lista.innerHTML = '<div class="spese-mese-vuoto">Nessuna spesa in questo mese.</div>'; return; }
+    lista.innerHTML = righe.map(({k, e})=>{
+      const [y,m,g] = k.split('-');
+      const gs = GIORNI[new Date(k+'T00:00:00').getDay()];
+      const voce = CATEGORIA_LABEL[spesaCategoria(e)] || 'Spesa';
+      const det = [METODO_LABEL[e.metodo] || '', e.nota ? escapeHtml(e.nota) : ''].filter(Boolean).join(' · ');
+      return `<div class="spesa-riga"><div class="spesa-data"><b>${g}/${m}</b><span>${gs}</span></div>
+        <div class="spesa-voce"><b>${escapeHtml(voce)}</b>${det ? `<span>${det}</span>` : ''}</div>
+        <div class="spesa-importo">${fmtMoney(Number(e.importo)||0)} €</div></div>`;
+    }).join('');
+  }
+  function apriSpeseMese(pref){
+    speseMeseAperto = pref;
+    renderSpeseMese();
+    document.getElementById('speseMeseSheet').scrollTop = 0;
+    overlaySpese.classList.add('show');
+  }
+  function chiudiSpeseMese(){ overlaySpese.classList.remove('show'); speseMeseAperto = null; }
+  document.addEventListener('click', ev=>{
+    const b = ev.target.closest && ev.target.closest('[data-spese-mese]');
+    if(b) apriSpeseMese(b.dataset.speseMese);
+  });
+  document.getElementById('closeSpeseMese').addEventListener('click', chiudiSpeseMese);
+  overlaySpese.addEventListener('click', e=>{ if(e.target === overlaySpese) chiudiSpeseMese(); });
+  document.getElementById('speseMeseAggiungi').addEventListener('click', ()=>{
+    const pref = speseMeseAperto; if(!pref) return;
+    openEntrySheet(null, 'spesa');
+    const oggi = dateKey(new Date());
+    const inp = document.getElementById('entryDateInput');
+    if(!oggi.startsWith(pref)){ inp.value = pref + '-01'; document.getElementById('timeInput').value = ''; }
+    else { inp.value = oggi; document.getElementById('timeInput').value = nowTimeStr(); }
+    updateEntryDateHighlight();
+  });
+  // Swipe verso il basso dalla maniglia o dall'intestazione per chiudere
+  (function(){
+    const sheet = document.getElementById('speseMeseSheet');
+    const zone = [document.getElementById('speseMeseHandle'), sheet.querySelector('.sheet-head')];
+    let y0=0, dy=0, su=false;
+    zone.forEach(z=>{
+      z.addEventListener('touchstart', e=>{ y0=e.touches[0].clientY; dy=0; su=true; sheet.style.transition='none'; }, {passive:true});
+      z.addEventListener('touchmove', e=>{ if(!su) return; dy=Math.max(0, e.touches[0].clientY-y0); sheet.style.transform=`translateY(${dy}px)`; }, {passive:true});
+      z.addEventListener('touchend', ()=>{ if(!su) return; su=false; sheet.style.transition=''; sheet.style.transform='';
+        if(dy > 90) chiudiSpeseMese(); });
+    });
+  })();
 
   // ---------- Deadline sheet ----------
   const overlayDl = document.getElementById('overlayDeadline');

@@ -160,3 +160,21 @@
   .cloud-stato[data-stato="errore"] .cloud-pallino{background:var(--red);}
   .cloud-stato[data-stato="errore"]{color:var(--red);}
   @media (prefers-reduced-motion: reduce){ .cloud-stato, .cloud-stato .cloud-pallino{transition:none;} }
+
+  /* Riquadro "Spese del mese" (dal Riepilogo) */
+  button.stat-box.stat-tappabile{font:inherit; text-align:inherit; color:inherit; cursor:pointer; width:100%;
+    -webkit-tap-highlight-color:transparent; transition:transform 100ms ease-out;}
+  button.stat-box.stat-tappabile:active{transform:scale(0.97);}
+  .stat-freccia{color:var(--ink-faint); font-weight:600; margin-left:2px;}
+  .spese-mese-tot{display:flex; justify-content:space-between; align-items:baseline; margin:2px 0 12px; color:var(--ink-muted); font-size:14px;}
+  .spese-mese-tot b{color:var(--red); font-size:22px; letter-spacing:-0.01em;}
+  .spese-mese-lista{margin-top:14px;}
+  .spesa-riga{display:flex; align-items:center; gap:12px; padding:10px 0; border-bottom:1px solid var(--border);}
+  .spesa-riga:last-child{border-bottom:none;}
+  .spesa-data{width:46px; flex-shrink:0; display:flex; flex-direction:column; line-height:1.15;}
+  .spesa-data b{font-size:15px;} .spesa-data span{font-size:12px; color:var(--ink-faint);}
+  .spesa-voce{flex:1; min-width:0; display:flex; flex-direction:column; line-height:1.25;}
+  .spesa-voce b{font-size:15px; font-weight:600;} .spesa-voce span{font-size:12.5px; color:var(--ink-muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+  .spesa-importo{font-weight:700; font-size:15px; color:var(--red); white-space:nowrap;}
+  .spese-mese-vuoto{padding:18px 0; text-align:center; color:var(--ink-muted);}
+  @media (prefers-reduced-motion: reduce){ button.stat-box.stat-tappabile{transition:none;} }

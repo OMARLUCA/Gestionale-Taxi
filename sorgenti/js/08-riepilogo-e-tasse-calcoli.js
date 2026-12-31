@@ -113,7 +113,7 @@
     const card1 = document.createElement('div'); card1.className='card';
     card1.innerHTML = `<h2>Mese in corso</h2><div class="stat-grid">
       <div class="stat-box"><div class="lbl">Entrate</div><div class="val green">${fmtMoney(m.entrate)} €</div></div>
-      <div class="stat-box"><div class="lbl">Spese</div><div class="val red">${fmtMoney(m.speseTot)} €</div></div>
+      <button type="button" class="stat-box stat-tappabile" data-spese-mese="${monthPrefix}" aria-label="Vedi le spese del mese"><div class="lbl">Spese <span class="stat-freccia" aria-hidden="true">›</span></div><div class="val red">${fmtMoney(m.speseTot)} €</div></button>
       <div class="stat-box"><div class="lbl">Netto</div><div class="val gold">${fmtMoney(m.entrate-m.speseTot)} €</div></div>
       <div class="stat-box"><div class="lbl">Km percorsi</div><div class="val">${m.km.toLocaleString('it-IT')} km</div></div>
       <div class="stat-box"><div class="lbl">Ore lavorate</div><div class="val">${fmtDuration(m.mins)}</div></div>
