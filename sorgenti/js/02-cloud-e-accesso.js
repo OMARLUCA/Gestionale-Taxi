@@ -14,9 +14,9 @@
   function TAB(nome){ return (AMBIENTE.tabelle && AMBIENTE.tabelle[nome]) || nome; }
   function cloudOn(){ return !!sb; }
 
-  // Registro degli errori: SOLO nella versione di prova (la vera non ha la tabella 'errori' e non scrive niente).
+  // Registro degli errori: ognuno scrive e legge solo i propri.
   // Annota cosa non è andato (dove, messaggio, telefono) così si vede se un salvataggio fallisce di nascosto.
-  const ERRORI_ATTIVI = !!(AMBIENTE.tabelle && AMBIENTE.tabelle.errori);
+  const ERRORI_ATTIVI = true; // tabella 'errori' (nella prova: prova_errori)
   let erroriInviati = 0; const erroriVisti = new Set();
   function segnalaErrore(dove, e){
     try{
@@ -148,9 +148,11 @@
       if(localeTs && localeTs > cloudTs){
         campi.forEach(campo=>{ if(localDay[campo]!==undefined) t[campo] = localDay[campo]; });
         t.updatedAt = localeTs;
-      } else {
-        // Non so quale sia più recente (dati vecchi senza timbro): tengo il cloud e recupero
+      } else if(!cloudTs){
+        // Nessuno dei due ha il timbro (dati vecchi): tengo il cloud e recupero
         // solo i campi che lì mancano del tutto, come prima.
+        // Se invece il cloud ha il timbro, vince il cloud anche sui campi vuoti: un km tolto apposta
+        // (es. una pulizia) non deve tornare da una copia vecchia del telefono.
         campi.forEach(campo=>{
           if((t[campo]===null || t[campo]===undefined) && localDay[campo]!=null) t[campo] = localDay[campo];
         });
@@ -367,12 +369,12 @@
     return cambiati;
   }
 
-  // ---- Salvataggio di soli pezzi cambiati (per ora SOLO nella versione di prova) ----
+  // ---- Salvataggio di soli pezzi cambiati ----
   // Il telefono ricorda com'era il cloud dopo l'ultimo salvataggio fatto da lui (una "fotografia" per giorno
   // e per voce). Se nessun altro ha scritto nel frattempo, manda solo i giorni e le voci cambiate.
   // In ogni altro caso (primo avvio, un altro telefono o il bot hanno scritto, errore) fa il salvataggio
   // completo di sempre, che rilegge e unisce: quindi nel dubbio si torna sempre alla strada sicura.
-  const PARZIALE = AMBIENTE.salvataggioParziale || '';
+  const PARZIALE = AMBIENTE.salvataggioParziale || 'registro_salva_parziale';
   let fotoCloud = null, fotoCloudAt = null;
   function fotografa(s){
     const g = {}, a = {}, days = (s && s.days) || {};

@@ -172,7 +172,43 @@
     }
     // (Nessuna riparazione dei km: resta solo l'etichetta "già fatta", così i dati salvati restano identici a prima.)
     state.migratedKmIncoerenti = true;
+    pulisciGiorniSenzaTurno();
   }
+  // Pulizia che si ripete a ogni apertura (non costa nulla e si rifà da sola se una copia vecchia
+  // dell'app rimette i dati com'erano):
+  //  - giorni passati SENZA turno e SENZA km finali, con solo un km iniziale: è un km "proposto" dall'app
+  //    e rimasto salvato (es. il 208.041 del 25-26/12). Non serve a niente e confondeva le proposte.
+  //    Corse e spese di quel giorno non si toccano.
+  //  - giorni con un anno impossibile (prima del 2000 o oltre l'anno prossimo) e senza nessuna voce,
+  //    e giorni del tutto vuoti (niente voci, turno o km) di prima dell'anno scorso.
+  // Ogni giorno sistemato riceve il timbro, così il cloud e gli altri telefoni prendono la correzione.
+  function pulisciGiorniSenzaTurno(){
+    const oggi = dateKey(new Date());
+    const annoMax = new Date().getFullYear() + 1;
+    let km = 0, date = 0;
+    Object.keys(state.days||{}).forEach(k=>{
+      const d = state.days[k]; if(!d) return;
+      const anno = parseInt(k.slice(0,4), 10);
+      const vuoto = !(d.entries && d.entries.length) && !d.shiftStart;
+      const deltuttoVuoto = vuoto && d.kmStart == null && d.kmEnd == null;
+      // anno impossibile, oppure giorno del tutto vuoto di più di un anno fa (es. 20/10/2020 scritto per sbaglio)
+      if(((!(anno >= 2000) || anno > annoMax) && vuoto) || (deltuttoVuoto && anno < annoMax - 2)){
+        delete state.days[k];
+        const set = new Set(state.giorniEliminati||[]); set.add(k); state.giorniEliminati = Array.from(set);
+        date++; return;
+      }
+      if(k < oggi && !d.shiftStart && d.kmEnd == null && d.kmStart != null){
+        d.kmStart = null; touchDay(d); km++;
+      }
+    });
+    if(km || date){
+      state.updatedAt = new Date().toISOString();
+      console.log(`Pulizia: tolti ${km} km iniziali da giorni senza turno, ${date} giorni con data impossibile`);
+    }
+    if(km || date) pulizieDaSalvare = true;
+    return km + date;
+  }
+  let pulizieDaSalvare = false;
   async function loadState(){
     try{
       const res = await window.storage.get(storageKey(), false);
@@ -181,7 +217,8 @@
       }
     }catch(e){ /* no data yet */ }
     await pstRecuperaRiserva();
-    if(generaSpeseRicorrenti()) await saveState();
+    const ricorrenze = generaSpeseRicorrenti();
+    if(ricorrenze || pulizieDaSalvare){ pulizieDaSalvare = false; await saveState(); }
   }
   // Stato del posteggio (libero/coda/occupato): può cambiarlo anche il bot Telegram. Il timbro dice
   // quale versione è la più recente quando app e bot l'hanno cambiato in momenti diversi.
