@@ -153,6 +153,16 @@
     contLista.forEach(d=>{ if(ids.includes(d.id)) Object.assign(d, campi); });
     contRicordaElenco();
   }
+  // Cambia nome, tipo, mese e anno. Col nome nuovo cambia anche il nome del file allegato alle mail; il contenuto no.
+  async function contModifica(d, campi){
+    if(campi.titolo !== d.titolo) campi.nome_file = campi.titolo.replace(/[\/\\:*?"<>|]/g, '-').slice(0, 190) + '.' + (contEst(d.nome_file) || 'pdf');
+    const { data, error } = await sb.from(TAB('documenti')).update(campi).eq('id', d.id).select('id');
+    if(error) throw error;
+    if((data || []).length !== 1) throw new Error('documento non aggiornato');
+    Object.assign(d, campi);
+    const inLista = contLista.find(x=>x.id===d.id); if(inLista && inLista!==d) Object.assign(inLista, campi);
+    contRicordaElenco();
+  }
   async function contPrendiFile(d){
     if(contFile.has(d.id)) return contFile.get(d.id);
     const { data, error } = await sb.storage.from(CONT_CASSETTA).download(d.percorso);
@@ -440,10 +450,12 @@
       <div class="kv-row"><span class="k">Periodo</span><span class="v">${contPeriodo(d)}</span></div>
       <div class="kv-row"><span class="k">Stato</span><span class="v">${d.stato==='inviato' ? 'Inviato il ' + contData(d.inviato_il) : d.stato==='archivio' ? 'Solo da conservare' : 'Da inviare'}</span></div>
       <a class="save-btn cont-link" data-a="apri" aria-disabled="true">Preparo il file…</a>
+      <button class="save-btn secondary" data-a="modifica">Modifica nome, mese o anno</button>
       <button class="save-btn secondary" data-a="invia">${d.stato==='inviato' ? 'Invia di nuovo' : 'Invia'}</button>
       ${[['inviato','Segna come già inviato'],['archivio','Solo da conservare'],['da_inviare','Rimetti tra quelli da inviare']].filter(x=>x[0]!==d.stato).map(x=>`<button class="save-btn secondary" data-stato="${x[0]}">${x[1]}</button>`).join('')}
       <button class="cont-elimina" data-a="elimina">Elimina documento</button>`;
     const q = a=> corpo.querySelector(`[data-a="${a}"]`);
+    q('modifica').addEventListener('click', ()=> contApriModifica(d));
     q('invia').addEventListener('click', e=>{ const b = e.currentTarget, t = d.stato==='inviato' ? 'Invia di nuovo' : 'Invia'; contInvia([d], b, ()=>{ b.textContent = t; }); });
     corpo.querySelectorAll('[data-stato]').forEach(x=> x.addEventListener('click', async e=>{
       const b = e.currentTarget; b.disabled = true;
@@ -463,6 +475,33 @@
       contDettUrl = URL.createObjectURL(b);
       link.href = contDettUrl; link.target = '_blank'; link.rel = 'noopener'; link.removeAttribute('aria-disabled'); link.textContent = 'Apri il documento';
     }).catch(e=>{ if(corpo.dataset.id === d.id) link.textContent = navigator.onLine ? 'File non disponibile' : 'Serve la connessione per aprirlo'; if(navigator.onLine) segnalaErrore('contabilità: apri', e); });
+  }
+
+  // Stesso foglio del dettaglio: al posto dei tasti compaiono i campi da cambiare.
+  function contApriModifica(d){
+    const corpo = document.getElementById('docDettCorpo'), ora = new Date().getFullYear();
+    const anni = Array.from({ length: 8 }, (_,i)=> ora + 1 - i); if(!anni.includes(d.anno)) anni.push(d.anno);
+    corpo.dataset.id = '';
+    corpo.innerHTML = `<div class="form-row"><label for="docModNome">Nome</label><input type="text" id="docModNome" maxlength="120" autocomplete="off"></div>
+      <div class="form-row"><label for="docModCat">Tipo</label><select id="docModCat">${CONT_CAT.map(([k,n])=>`<option value="${k}">${n}</option>`).join('')}</select></div>
+      <div class="cont-due"><div class="form-row"><label for="docModMese">Mese</label><select id="docModMese"><option value="">Nessun mese</option>${MESI_FULL.map((m,i)=>`<option value="${i}">${contMaiuscola(m)}</option>`).join('')}</select></div>
+      <div class="form-row"><label for="docModAnno">Anno</label><select id="docModAnno">${anni.map(a=>`<option value="${a}">${a}</option>`).join('')}</select></div></div>
+      <button class="save-btn" id="docModSalva">Salva</button><button class="save-btn secondary" id="docModAnnulla">Annulla</button>`;
+    const nome = document.getElementById('docModNome'), cat = document.getElementById('docModCat'), mese = document.getElementById('docModMese'), anno = document.getElementById('docModAnno');
+    nome.value = d.titolo; cat.value = d.categoria; mese.value = d.mese==null ? '' : String(d.mese); anno.value = String(d.anno);
+    const scelta = ()=>({ categoria: cat.value, mese: mese.value==='' ? null : +mese.value, anno: +anno.value });
+    const automatico = ()=>{ const s = scelta(); return `${contNomeCat(s.categoria)} ${contPeriodo(s)}`; };
+    // Se il nome è quello dato dall'app ("Bollo 2027") segue da solo i cambi; se l'hai scritto tu non lo tocco.
+    let ultimo = automatico();
+    [cat, mese, anno].forEach(x=> x.addEventListener('change', ()=>{ const a = automatico(); if(nome.value.trim()===ultimo) nome.value = a; ultimo = a; }));
+    document.getElementById('docModAnnulla').addEventListener('click', ()=> contApriDettaglio(d));
+    document.getElementById('docModSalva').addEventListener('click', async e=>{
+      const b = e.currentTarget, titolo = nome.value.trim();
+      if(!titolo){ showToast('Scrivi un nome'); return; }
+      b.disabled = true;
+      try{ await contModifica(d, Object.assign(scelta(), { titolo })); chiudiDocDett(); showToast('Documento aggiornato'); renderMain(); }
+      catch(err){ contAvvisoErrore('modifica', err); b.disabled = false; }
+    });
   }
 
   // ---------- Foglio: aggiungi documenti ----------
