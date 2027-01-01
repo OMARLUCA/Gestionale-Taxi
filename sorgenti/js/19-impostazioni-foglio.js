@@ -72,8 +72,12 @@
     Object.keys(state.days).forEach(k=>{
       if(k===todayKey) return;
       const d = state.days[k];
-      const haLavorato = !!d.shiftStart || !!d.shiftEnd || (d.entries && d.entries.length>0);
-      if(haLavorato && typeof d.kmEnd!=='number'){
+      // Conta solo i giorni in cui il km iniziale c'è ma manca quello finale: sono quelli che restano
+      // davvero fuori dai totali. Non contano i giorni con sole spese, né i giorni in cui i km non
+      // erano proprio segnati (nessun km iniziale: es. i primi mesi, prima di usare il contachilometri).
+      const corse = (d.entries||[]).some(e=> e && e.kind === 'entrata');
+      const haLavorato = !!d.shiftStart || !!d.shiftEnd || corse;
+      if(haLavorato && typeof d.kmStart==='number' && typeof d.kmEnd!=='number'){
         incompleti.push(k);
       }
     });
@@ -87,7 +91,8 @@
       box.textContent = 'Nessun giorno lavorato risulta senza km finale.';
       box.style.color = '';
     } else {
-      const date = list.map(k=>k.split('-').reverse().slice(0,2).join('/')).join(', ');
+      const annoOra = String(new Date().getFullYear());
+      const date = list.map(k=>{ const [a,m,g] = k.split('-'); return a===annoOra ? `${g}/${m}` : `${g}/${m}/${a}`; }).join(', ');
       box.textContent = `${list.length} giorni lavorati senza km finale: ${date}. I chilometri di queste giornate non entrano nei totali — aprili e completa il km fine.`;
       box.style.color = 'var(--red, #c4453b)';
     }
