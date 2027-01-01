@@ -6,7 +6,7 @@
   // [chiave, nome, di solito va inviato]
   const CONT_CAT = [
     ['corrispettivi', 'Corrispettivi', true],
-    ['libro', 'Libro corrispettivi', true],
+    ['libro', 'Libro corrispettivi', false],
     ['nexi', 'Nexi', true],
     ['amex', 'Amex', true],
     ['bollo', 'Bollo', true],
@@ -216,7 +216,7 @@
   // ---------- Libro dell'anno: contiene già i mesi, quindi i mensili non servono più ----------
   async function contProponiPulizia(anno){
     if(anno >= new Date().getFullYear()) return; // anno non finito: il libro non è ancora completo
-    const mensili = contLista.filter(d=>d.categoria==='corrispettivi' && d.anno===anno && d.mese!=null);
+    const mensili = contLista.filter(d=>d.categoria==='corrispettivi' && d.anno===anno && d.mese!=null && d.stato!=='da_inviare'); // quelli ancora da inviare restano
     if(!mensili.length) return;
     const ok = await askConfirm(`Togliere i mensili del ${anno}?`,
       `Il libro ${anno} contiene già tutti i mesi. Elimino ${mensili.length===1 ? 'il corrispettivo mensile salvato' : 'i ' + mensili.length + ' corrispettivi mensili salvati'} in Contabilità? I dati delle corse non cambiano.`, 'Elimina', 'Tieni');
@@ -225,7 +225,8 @@
     catch(e){ contAvvisoErrore('pulizia mensili', e); }
   }
 
-  // Chiamata quando si crea il PDF di un mese (o il libro) nei Corrispettivi: finisce da solo in "Da inviare".
+  // Chiamata quando si crea un PDF nei Corrispettivi: il mese finisce da solo in "Da inviare",
+  // il libro annuale non si invia: va direttamente nella cartella dell'anno.
   async function contDaGestionale(anno, mese, blob, nomeFile){
     contPreparaUtente();
     if(!contDisponibile()) return;
@@ -233,15 +234,22 @@
       if(!contCaricati && !(await contCarica())) throw new Error('elenco non disponibile');
       const categoria = mese==null ? 'libro' : 'corrispettivi';
       const uguali = contLista.filter(d=>d.categoria===categoria && d.anno===anno && d.mese===mese);
-      const periodo = (mese==null ? '' : contMaiuscola(MESI_FULL[mese]) + ' ') + anno;
+      if(mese==null){
+        const titolo = nomeCorrispettivi(anno, null);
+        await contSalvaFile(blob, { categoria, anno, mese, stato:'archivio', nome_file:nomeFile, titolo });
+        await contElimina(uguali.filter(d=>d.stato!=='inviato' && d.titolo===titolo)); // la copia precedente lascia il posto alla nuova
+        showToast(`Libro messo in Contabilità ${anno}`);
+        await contProponiPulizia(anno);
+        return;
+      }
       if(uguali.some(d=>d.stato!=='da_inviare')){
-        const ok = await askConfirm('Già inviato', `${mese==null ? 'Il libro' : 'Il corrispettivo di'} ${periodo} risulta già inviato. Metto anche questa nuova versione tra i documenti da inviare?`, 'Sì, aggiungi', 'No');
+        const periodo = `${contMaiuscola(MESI_FULL[mese])} ${anno}`;
+        const ok = await askConfirm('Già inviato', `Il corrispettivo di ${periodo} risulta già inviato. Metto anche questa nuova versione tra i documenti da inviare?`, 'Sì, aggiungi', 'No');
         if(!ok) return;
       }
       await contSalvaFile(blob, { categoria, anno, mese, stato:'da_inviare', nome_file:nomeFile, titolo:nomeCorrispettivi(anno, mese) });
       await contElimina(uguali.filter(d=>d.stato==='da_inviare')); // la versione vecchia non ancora inviata lascia il posto alla nuova
       showToast('Messo in Contabilità, da inviare');
-      if(mese==null) await contProponiPulizia(anno);
     }catch(e){
       if(navigator.onLine) segnalaErrore('contabilità: dal gestionale', e);
       showToast('PDF creato, ma non salvato in Contabilità');
@@ -339,7 +347,9 @@
     });
     attachSwipeToDelete(lista);
     contPreparaFile(docs);
-    if(docs.length){ scrivi(); invia.addEventListener('click', ()=> contInvia(scelti(), invia, scrivi)); card.appendChild(invia); card.appendChild(sposta); }
+    if(docs.length){ scrivi(); invia.addEventListener('click', ()=> contInvia(scelti(), invia, scrivi)); card.appendChild(invia);
+      const nota = document.createElement('div'); nota.className = 'subnote'; nota.textContent = 'Quando tocchi Invia, il testo della mail viene copiato: se la mail è vuota, tieni premuto nello spazio del testo e tocca Incolla.';
+      card.appendChild(nota); card.appendChild(sposta); }
     container.appendChild(card);
 
     const agg = document.createElement('button'); agg.className = 'save-btn secondary'; agg.textContent = '+ Aggiungi documenti';
@@ -415,9 +425,17 @@
 
   // Invio: prepara i file e apre il foglio di condivisione (Mail, Gmail…) con gli allegati già dentro.
   // Se annulli, resta tutto in "Da inviare". Se la preparazione dura troppo, iPhone vuole un secondo tocco.
+  // Con gli allegati, la posta dell'iPhone può scartare il testo: lo copio anche, così basta incollarlo.
+  // La firma è quella di chi usa l'app: il campo "Firma nelle mail", altrimenti il conducente del registro.
+  function contTestoMail(){
+    const r = state.settings.registro;
+    const firma = (r.firma || r.conducente || '').trim();
+    return 'Buongiorno,\ncon la presente invio i documenti in allegato.\n\nCordiali saluti' + (firma ? '\n\n' + firma : '');
+  }
   async function contInvia(docs, btn, ripristina){
     if(!docs.length || btn.disabled) return;
     btn.disabled = true; btn.textContent = 'Preparo i file…';
+    try{ navigator.clipboard.writeText(contTestoMail()).catch(()=>{}); }catch(e){}
     let fatto = false;
     try{
       const blobs = await Promise.all(docs.map(contPrendiFile));
@@ -427,7 +445,7 @@
         showToast('Da questo dispositivo non posso allegare: apri il documento e invialo a mano');
       } else {
         const oggetto = docs.length===1 ? docs[0].titolo : 'Documenti contabilità';
-        await navigator.share({ files, title: oggetto, text: 'Buongiorno, invio i documenti in allegato.\n\nCordiali saluti' });
+        await navigator.share({ files, title: oggetto, text: contTestoMail() });
         fatto = true;
       }
     }catch(e){
