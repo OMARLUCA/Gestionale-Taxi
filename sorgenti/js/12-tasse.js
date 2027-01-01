@@ -240,10 +240,37 @@
     c5.appendChild(toggle);
 
     function accontiRow(o, annoRif){
-      return `<div class="kv-row"><span class="k">Acconto ${annoRif+1} stimato (100%, semplificato)</span><span class="v">${fmtMoney(o.acconto)} €</span></div>
-        <div class="kv-row"><span class="k">− di cui a giugno ${annoRif+1} (40%)</span><span class="v">${fmtMoney(o.accontoGiugno)} €</span></div>
-        <div class="kv-row"><span class="k">− di cui a novembre ${annoRif+1} (60%)</span><span class="v">${fmtMoney(o.accontoNovembre)} €</span></div>
-        <div class="subnote">A giugno ${annoRif+1} versi saldo ${annoRif} + primo acconto ${annoRif+1}; a novembre il secondo acconto. Stima semplificata al 100% del dovuto di quest'anno: verifica col commercialista se conviene il metodo previsionale.</div>`;
+      const y1 = annoRif+1, y2 = annoRif+2;
+      const rata = o.inpsFisso/4;
+      const pG = Math.round(o.quotaGiugno*100), pN = 100-pG;
+      const diff = o.totale - ts.credito - ts.accontiVersati;
+      const saldoTxt = diff < -0.005
+        ? `<span class="v" style="color:var(--green)">credito ${fmtMoney(-diff)} €</span>`
+        : `<span class="v">${fmtMoney(Math.max(0,diff))} €</span>`;
+      return `
+        <div class="piano-blocco">
+          <div class="piano-titolo">1 · Rate fisse INPS</div>
+          <div class="subnote" style="margin:0 0 6px">Contributi sul minimale: uguali ogni anno, non dipendono da quanto incassi. Non sono acconti.</div>
+          <div class="kv-row"><span class="k">16 febbraio ${y1} · 4ª rata del ${annoRif}</span><span class="v">${fmtMoney(rata)} €</span></div>
+          <div class="kv-row"><span class="k">16 maggio ${y1} · 1ª rata del ${y1}</span><span class="v">${fmtMoney(rata)} €</span></div>
+          <div class="kv-row"><span class="k">20 agosto ${y1} · 2ª rata</span><span class="v">${fmtMoney(rata)} €</span></div>
+          <div class="kv-row"><span class="k">16 novembre ${y1} · 3ª rata</span><span class="v">${fmtMoney(rata)} €</span></div>
+          <div class="subnote">La 4ª rata del ${y1} si paga il 16 febbraio ${y2}.</div>
+        </div>
+        <div class="piano-blocco">
+          <div class="piano-titolo">2 · Acconti ${y1}</div>
+          <div class="subnote" style="margin:0 0 6px">Anticipi sulle tasse del ${y1}, calcolati su quelle del ${annoRif}.</div>
+          <div class="kv-row"><span class="k">${o.nomeImposta}</span><span class="v">${fmtMoney(o.accontoImposta)} €</span></div>
+          <div class="kv-row"><span class="k">INPS sulla parte di reddito sopra il minimale</span><span class="v">${fmtMoney(o.accontoInps)} €</span></div>
+          <div class="kv-row total"><span class="k">Totale acconti ${y1}</span><span class="v">${fmtMoney(o.acconto)} €</span></div>
+          <div class="kv-row"><span class="k">30 giugno ${y1} · primo acconto (${pG}%)</span><span class="v">${fmtMoney(o.accontoGiugno)} €</span></div>
+          <div class="kv-row"><span class="k">30 novembre ${y1} · secondo acconto (${pN}%)</span><span class="v">${fmtMoney(o.accontoNovembre)} €</span></div>
+        </div>
+        <div class="piano-blocco">
+          <div class="piano-titolo">3 · Saldo ${annoRif}</div>
+          <div class="kv-row"><span class="k">30 giugno ${y1} · saldo delle tasse ${annoRif}</span>${saldoTxt}</div>
+          <div class="subnote">Il saldo tiene già conto della 4ª rata fissa del ${annoRif}. Un credito si usa per pagare gli acconti. Stima col metodo storico: verifica col commercialista.</div>
+        </div>`;
     }
     function nettoRow(o){
       if(ts.credito<=0 && ts.accontiVersati<=0) return '';
@@ -279,7 +306,7 @@
         <div class="kv-row"><span class="k">+ Diritto camerale (da versare)</span><span class="v">${fmtMoney(ts.dirittoCamerale)} €</span></div>
         <div class="kv-row total"><span class="k">Totale dovuto</span><span class="v">${fmtMoney(o.totale)} €</span></div>
         ${nettoRow(o)}
-        <div class="subnote" style="margin-top:10px; font-weight:600; color:var(--ink);">Pianificazione acconti</div>
+        <div class="subnote" style="margin-top:14px; font-weight:700; color:var(--ink); font-size:15px;">Cosa pagherai l'anno prossimo</div>
         ${accontiRow(o, year)}`;
       return el;
     }
@@ -295,7 +322,7 @@
         <div class="subnote">Nel forfettario le spese reali (incluso ammortamento) e le addizionali regionali/comunali non si applicano: il coefficiente presume già i costi.</div>
         <div class="kv-row total"><span class="k">Totale dovuto</span><span class="v">${fmtMoney(f.totale)} €</span></div>
         ${nettoRow(f)}
-        <div class="subnote" style="margin-top:10px; font-weight:600; color:var(--ink);">Pianificazione acconti</div>
+        <div class="subnote" style="margin-top:14px; font-weight:700; color:var(--ink); font-size:15px;">Cosa pagherai l'anno prossimo</div>
         ${accontiRow(f, year)}`;
       return el;
     }

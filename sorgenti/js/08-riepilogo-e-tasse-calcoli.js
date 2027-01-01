@@ -230,17 +230,28 @@
     const superaSoglia = dichiarazioneTot > sogliaForfettario;
     const vicinoSoglia = !superaSoglia && dichiarazioneTot > sogliaForfettario*0.85;
 
-    // Acconti per l'anno successivo: stima semplificata al 100% dell'imposta+INPS eccedente di quest'anno,
-    // versati il 40% a giugno (insieme al saldo) e il 60% a novembre.
-    const accontoOrdinario = irpefNetta + inpsOrdinario + addRegionale;
-    const accontoForf = impostaSostitutiva + inpsForf;
+    // Pagamenti dell'anno dopo, tenuti separati perché sono due cose diverse:
+    //  - RATE FISSE INPS: i contributi sul minimale, 4 rate uguali ogni anno (maggio, agosto, novembre, febbraio).
+    //    Non sono acconti e non dipendono dal reddito.
+    //  - ACCONTI: anticipi sulle tasse dell'anno dopo, calcolati su quelle di quest'anno (metodo storico, 100%):
+    //    IRPEF (o imposta sostitutiva) + INPS sulla parte di reddito sopra il minimale.
+    //    L'addizionale regionale non ha acconto. Sotto 51,65 euro l'acconto IRPEF non è dovuto.
+    //    Ordinario (soggetti ISA, come i tassisti): 50% a giugno e 50% a novembre. Forfettario: 40% e 60%.
+    const inpsFissoOrd = cfgINPS.fisso;
+    const inpsVarOrd = Math.max(0, inpsOrdinario - inpsFissoOrd);
+    const accIrpefOrd = irpefNetta > 51.65 ? irpefNetta : 0;
+    const accontoOrdinario = accIrpefOrd + inpsVarOrd;
+    const inpsFissoForf = cfgINPS.fisso * (cfgINPS.riduzione35 ? 0.65 : 1);
+    const inpsVarForf = Math.max(0, inpsForf - inpsFissoForf);
+    const accImpForf = impostaSostitutiva > 51.65 ? impostaSostitutiva : 0;
+    const accontoForf = accImpForf + inpsVarForf;
 
 
     return {
       dichiarazioneTot, carburanteDichTot, altreSpeseTot, speseMedicheTot, ammortamentoTot, credito, accontiVersati,
       dirittoCamerale, sogliaForfettario, superaSoglia, vicinoSoglia, aliquotaForfEffettiva,
-      ordinario: { baseAnteInps, inps:inpsOrdinario, redditoIrpef, irpefLorda, detrMed, irpefNetta, addRegionale, totale:totaleOrdinario, totaleNetto:Math.max(0,totaleOrdinario-credito-accontiVersati), acconto:accontoOrdinario, accontoGiugno:accontoOrdinario*0.4, accontoNovembre:accontoOrdinario*0.6 },
-      forfettario: { redditoForfAnte, inps:inpsForf, redditoSostitutiva, impostaSostitutiva, totale:totaleForf, totaleNetto:Math.max(0,totaleForf-credito-accontiVersati), acconto:accontoForf, accontoGiugno:accontoForf*0.4, accontoNovembre:accontoForf*0.6 }
+      ordinario: { baseAnteInps, inps:inpsOrdinario, redditoIrpef, irpefLorda, detrMed, irpefNetta, addRegionale, totale:totaleOrdinario, totaleNetto:Math.max(0,totaleOrdinario-credito-accontiVersati), acconto:accontoOrdinario, accontoImposta:accIrpefOrd, accontoInps:inpsVarOrd, inpsFisso:inpsFissoOrd, quotaGiugno:0.5, accontoGiugno:accontoOrdinario*0.5, accontoNovembre:accontoOrdinario*0.5, nomeImposta:'IRPEF' },
+      forfettario: { redditoForfAnte, inps:inpsForf, redditoSostitutiva, impostaSostitutiva, totale:totaleForf, totaleNetto:Math.max(0,totaleForf-credito-accontiVersati), acconto:accontoForf, accontoImposta:accImpForf, accontoInps:inpsVarForf, inpsFisso:inpsFissoForf, quotaGiugno:0.4, accontoGiugno:accontoForf*0.4, accontoNovembre:accontoForf*0.6, nomeImposta:'Imposta sostitutiva' }
     };
   }
 
