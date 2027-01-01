@@ -1061,6 +1061,11 @@
   .form-row input[type=date], .form-row input[type=time]{-webkit-appearance:none; appearance:none; display:block; min-width:0; max-width:100%; text-align:left;}
   .form-row input[type=date]::-webkit-date-and-time-value, .form-row input[type=time]::-webkit-date-and-time-value{text-align:left; margin:0;}
   .chip-row, .form-row, .amount-input{max-width:100%; min-width:0;}
+  /* Tasti: tenendo premuto un attimo di più, iPhone non deve selezionare la scritta (Copia, Cerca…).
+     Vale solo per ciò che si tocca; testi e campi da compilare restano selezionabili. */
+  button, .save-btn, .chip, .alert-banner, .shift-capsule, .altro-popover, .entry-row-content, .entry-delete-reveal, .cont-file, .cont-spunta, summary{
+    -webkit-user-select:none; user-select:none;}
+  button, .chip, .cont-file, .cont-spunta, .entry-row-content, .entry-delete-reveal{-webkit-touch-callout:none;}
   /* =====================================================================
      CONTABILITÀ — documenti da inviare, inviati, cartelle per anno
      ===================================================================== */
