@@ -111,7 +111,7 @@
     const resaKm = m.km > 0 ? (m.entrate/m.km) : null;
 
     const card1 = document.createElement('div'); card1.className='card';
-    card1.innerHTML = `<h2>Mese in corso</h2><div class="stat-grid">
+    card1.innerHTML = `<h2>${monthPrefix === monthKey(new Date()) ? "Mese in corso" : "Totali del mese"}</h2><div class="stat-grid">
       <div class="stat-box"><div class="lbl">Entrate</div><div class="val green">${fmtMoney(m.entrate)} €</div></div>
       <button type="button" class="stat-box stat-tappabile" data-spese-mese="${monthPrefix}" aria-label="Vedi le spese del mese"><div class="lbl">Spese <span class="stat-freccia" aria-hidden="true">›</span></div><div class="val red">${fmtMoney(m.speseTot)} €</div></button>
       <div class="stat-box"><div class="lbl">Netto</div><div class="val gold">${fmtMoney(m.entrate-m.speseTot)} €</div></div>

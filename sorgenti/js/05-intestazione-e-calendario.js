@@ -11,10 +11,24 @@
     anni.sort((a,b)=>a-b);
     ySel.innerHTML = anni.map(a=>`<option value="${a}"${a===current?' selected':''}>${a}</option>`).join('');
   }
+  // Cambio anno: per l'anno in corso si apre sul mese di oggi; per un anno passato su dicembre
+  // (e sull'ultimo giorno lavorato), perché di solito ci si va per chiudere i conti.
   function switchToYear(y){
-    viewDate.setFullYear(y);
-    riepilogoMonth.setFullYear(y);
-    tasseMonth.setFullYear(y);
+    const ora = new Date();
+    if(y === ora.getFullYear()){
+      viewDate = new Date(); viewDate.setHours(0,0,0,0);
+      const m = new Date(y, ora.getMonth(), 1);
+      riepilogoMonth = new Date(m); tasseMonth = new Date(m); corrispettiviMonth = new Date(m);
+    } else {
+      const dic = y < ora.getFullYear() ? 11 : 0; // anno futuro: gennaio
+      riepilogoMonth = new Date(y, dic, 1); tasseMonth = new Date(y, dic, 1); corrispettiviMonth = new Date(y, dic, 1);
+      let ultimo = null;
+      if(dic === 11){
+        const keys = Object.keys(state.days||{}).filter(k=> k.startsWith(`${y}-`) && (state.days[k].entries||[]).length).sort();
+        ultimo = keys.length ? keys[keys.length-1] : `${y}-12-31`;
+      } else ultimo = `${y}-01-01`;
+      viewDate = new Date(ultimo + 'T00:00:00');
+    }
     annoSelezionato = y;
     showToast(`Anno di lavoro: ${y}`);
     renderMain();
