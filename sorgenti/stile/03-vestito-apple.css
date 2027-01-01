@@ -192,3 +192,25 @@
   .quota-migliore{margin:10px 0; font-size:14px; line-height:1.4;}
   .mini-btn{margin-left:6px; padding:4px 10px; border-radius:999px; border:1px solid var(--border); background:transparent; font:inherit; font-size:13px; cursor:pointer;}
   .mini-btn:active{transform:scale(0.96);}
+
+  /* Piano pagamenti dell'anno dopo: tre riquadri col totale, il dettaglio si apre toccando */
+  .piano-testa{margin:18px 0 10px; font-size:16px; color:var(--ink);}
+  .piano-testa b{font-size:22px; letter-spacing:-0.01em;}
+  .piano-tile{margin-top:8px; border-radius:14px; background:rgba(0,0,0,0.035); overflow:hidden;}
+  .piano-tile > summary{list-style:none; display:flex; align-items:center; justify-content:space-between; gap:12px;
+    padding:14px 14px; cursor:pointer; -webkit-tap-highlight-color:transparent; transition:transform 100ms ease-out;}
+  .piano-tile > summary::-webkit-details-marker{display:none;}
+  .piano-tile > summary:active{transform:scale(0.98);}
+  .piano-nome{display:flex; flex-direction:column; font-weight:700; font-size:15px; line-height:1.25;}
+  .piano-nome small{font-weight:500; font-size:12.5px; color:var(--ink-muted);}
+  .piano-importo{font-weight:800; font-size:20px; white-space:nowrap; letter-spacing:-0.01em;}
+  .piano-importo::after{content:'›'; display:inline-block; margin-left:8px; color:var(--ink-faint); font-weight:600; transition:transform 200ms ease;}
+  .piano-tile[open] .piano-importo::after{transform:rotate(90deg);}
+  .piano-paga{border-left:4px solid var(--red, #c4453b);}
+  .piano-paga .piano-importo{color:var(--red, #c4453b);}
+  .piano-credito{border-left:4px solid var(--green, #2e8b57); background:rgba(46,139,87,0.08);}
+  .piano-credito .piano-importo{color:var(--green, #2e8b57);}
+  .piano-dett{padding:0 14px 12px;}
+  @media (prefers-reduced-motion: reduce){ .piano-tile > summary, .piano-importo::after{transition:none;} }
+  .card details.piano-tile > summary::before, .card details.piano-tile > summary::marker{content:none; display:none;}
+  .card details.piano-tile > summary{color:var(--ink); font-size:inherit; padding:14px 14px;}
