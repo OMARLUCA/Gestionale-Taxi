@@ -27,6 +27,7 @@ js/18-schermata-principale-e-fogli.js
 js/19-impostazioni-foglio.js
 js/20-backup.js
 js/23-contabilita.js
+js/24-fatture.js
 js/21-partenza.js
 js/22-riconciliazione-carte.js
 03-coda.html

@@ -12,6 +12,7 @@
     ['bollo', 'Bollo', true],
     ['f24', 'F24', false],
     ['unico', 'Modello Unico', false],
+    ['fatture', 'Fatture ricevute', false],
     ['altro', 'Altro', true]
   ];
   const CONT_TIPI = {
@@ -469,11 +470,15 @@
       <div class="kv-row"><span class="k">Stato</span><span class="v">${d.stato==='inviato' ? 'Inviato il ' + contData(d.inviato_il) : d.stato==='archivio' ? 'Solo da conservare' : 'Da inviare'}</span></div>
       <a class="save-btn cont-link" data-a="apri" aria-disabled="true">Preparo il file…</a>
       <button class="save-btn secondary" data-a="modifica">Modifica nome, mese o anno</button>
+      ${d.categoria==='fatture' && fattLeggibile(d.nome_file) ? '<button class="save-btn secondary" data-a="fatture">Confronta con le spese</button>' : ''}
       <button class="save-btn secondary" data-a="invia">${d.stato==='inviato' ? 'Invia di nuovo' : 'Invia'}</button>
       ${[['inviato','Segna come già inviato'],['archivio','Solo da conservare'],['da_inviare','Rimetti tra quelli da inviare']].filter(x=>x[0]!==d.stato).map(x=>`<button class="save-btn secondary" data-stato="${x[0]}">${x[1]}</button>`).join('')}
       <button class="cont-elimina" data-a="elimina">Elimina documento</button>`;
     const q = a=> corpo.querySelector(`[data-a="${a}"]`);
     q('modifica').addEventListener('click', ()=> contApriModifica(d));
+    if(q('fatture')) q('fatture').addEventListener('click', async ()=>{
+      try{ const blob = await contPrendiFile(d); chiudiDocDett(); fattControlla([{ blob, nome: d.nome_file }]); }catch(err){ contAvvisoErrore('confronta fatture', err); }
+    });
     q('invia').addEventListener('click', e=>{ const b = e.currentTarget, t = d.stato==='inviato' ? 'Invia di nuovo' : 'Invia'; contInvia([d], b, ()=>{ b.textContent = t; }); });
     corpo.querySelectorAll('[data-stato]').forEach(x=> x.addEventListener('click', async e=>{
       const b = e.currentTarget; b.disabled = true;
@@ -600,7 +605,7 @@
       const piuFile = quanti > 1;
       for(const f of file){
         btn.textContent = file.length>1 ? `Carico ${salvati+1} di ${file.length}…` : 'Carico…';
-        const titolo = piuFile ? (nome ? `${nome} ${salvati+1}` : base(f)) : nome || (cat==='altro' ? base(f) : `${contNomeCat(cat)} ${contPeriodo({ anno, mese })}`);
+        const titolo = piuFile ? (nome || (cat==='fatture' && fattLeggibile(f.name)) ? `${nome || 'Fatture ricevute ' + anno} ${salvati+1}` : base(f)) : nome || (cat==='altro' || (cat==='fatture' && !fattLeggibile(f.name)) ? base(f) : `${contNomeCat(cat)} ${contPeriodo({ anno, mese })}`);
         const p = piuFile && cat!=='unico' ? contPeriodoDaNome(f.name) : {};
         await contSalvaFile(f, { categoria:cat, anno: p.anno===undefined ? anno : p.anno, mese: p.mese===undefined ? mese : p.mese, stato, titolo, nome_file:f.name });
         contAggFile = contAggFile.filter(x=>x!==f); salvati++; // se si interrompe, riprovando non ricarico quelli già salvati
@@ -609,6 +614,8 @@
       showToast(salvati===1 ? 'Documento salvato' : salvati + ' documenti salvati');
       if(stato==='archivio'){ contVista = 'inviati'; contCartella = anno; } else contVista = 'da_inviare';
       if(cat==='libro') await contProponiPulizia(anno);
+      const elenchi = cat==='fatture' ? file.filter(f=> fattLeggibile(f.name)) : [];
+      if(elenchi.length) fattControlla(elenchi.map(f=>({ blob:f, nome:f.name })));
     }catch(err){ contAvvisoErrore('carica file', err); contMostraScelti(); }
     btn.disabled = false; btn.textContent = 'Salva';
     if(activeTab==='contabilita') renderMain();

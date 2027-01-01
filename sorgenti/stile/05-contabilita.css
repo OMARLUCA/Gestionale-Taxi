@@ -30,6 +30,14 @@
   .cont-foto input{position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer;}
   .cont-due{display:grid; grid-template-columns:minmax(0,3fr) minmax(0,2fr); gap:10px;}
   #overlayDocAggiungi .chip-sm{flex:1 1 45%; font-size:14px !important;}
+  .fatt-gruppo{margin-top:12px; border:1px solid var(--border); border-radius:12px; padding:0 12px; background:var(--tile);}
+  .fatt-gruppo summary{min-height:44px; display:flex; align-items:center; justify-content:space-between; font-size:15px; font-weight:600; cursor:pointer; list-style:none;}
+  .fatt-gruppo summary::-webkit-details-marker{display:none;}
+  .fatt-gruppo summary::after{content:'›'; font-size:20px; color:var(--ink-faint); transition:transform .18s ease;}
+  .fatt-gruppo[open] summary::after{transform:rotate(90deg);}
+  .fatt-riga{display:flex; align-items:center; justify-content:space-between; gap:12px; padding:9px 0; border-top:1px solid var(--border); font-size:15px;}
+  .fatt-riga span:first-child{min-width:0;} .fatt-riga span:last-child{white-space:nowrap; font-weight:600;}
+  .fatt-riga b{display:block; font-weight:600; overflow-wrap:anywhere;} .fatt-riga small{font-size:13px; color:var(--ink-muted);}
   .cont-sposta{display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:10px; margin-top:10px;}
   .cont-sposta .save-btn{font-size:13px !important; letter-spacing:0 !important; padding:12px 4px !important;}
   .save-btn:disabled{opacity:.55;}

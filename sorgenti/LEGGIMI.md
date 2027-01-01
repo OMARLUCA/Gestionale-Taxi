@@ -36,6 +36,7 @@ insieme, nell'ordine di `ORDINE.txt`, nell'unico `index.html` che viene pubblica
 | `js/21-partenza.js` | avvio dell'app |
 | `js/22-riconciliazione-carte.js` | riconciliazione dei pagamenti con carta |
 | `js/23-contabilita.js` | contabilità: documenti da inviare, inviati, cartelle per anno |
+| `js/24-fatture.js` | legge l'elenco fatture (Excel/CSV) e lo abbina alle spese |
 | `03-coda.html` | installazione come app, chiusura dei fogli col dito |
 
 ## Codice illeggibile
