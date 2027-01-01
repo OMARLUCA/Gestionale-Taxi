@@ -903,7 +903,7 @@
     if(!window.PDFLib) await window.caricaLibrerie();
     const { PDFDocument, StandardFonts, rgb } = PDFLib;
     const pdfDoc = await PDFDocument.create();
-    try{ pdfDoc.setTitle('Scansioni documenti', { showInWindowTitleBar: true }); pdfDoc.setCreator('Gestionale Taxi'); }catch(e){}
+    titoloPdf(pdfDoc, scanPdfTitolo(customList));
     const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
     const bold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
     const black = rgb(0,0,0);
