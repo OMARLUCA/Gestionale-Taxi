@@ -33,6 +33,56 @@
   const contPeriodo = d => (d.mese==null ? '' : contMaiuscola(MESI_FULL[d.mese]) + ' ') + d.anno;
   const contData = s => new Date(s).toLocaleDateString('it-IT');
   const contEst = nome => { const m = /\.([a-z0-9]+)$/i.exec(nome || ''); return m ? m[1].toLowerCase() : ''; };
+  // Mese e anno scritti nel nome del file: "AMEX GIUGNO 26", "Prospetto_2026_09", "ricevuta_12-07-2026".
+  // Se nel nome ci sono più mesi diversi (es. "gennaio-marzo") non indovino.
+  function contPeriodoDaNome(nome){
+    const s = ' ' + String(nome || '').replace(/\.[^.]+$/, '').toLowerCase().replace(/[_\s]+/g, ' ') + ' ';
+    const buono = a => a >= 2000 && a <= new Date().getFullYear() + 1;
+    // Niente "lookbehind" nelle espressioni: sugli iPhone non aggiornati bloccherebbe tutta l'app.
+    let anno = s.split(/[^0-9]+/).filter(x=>x.length===4).map(Number).filter(buono)[0];
+    const parole = s.replace(/[^a-z0-9àèéìòù]+/g, ' ').trim().split(' ');
+    const trovati = [];
+    parole.forEach((w,k)=>{
+      const i = MESI_FULL.findIndex(m=> w===m || w===m.slice(0,3));
+      if(i<0) return;
+      if(!trovati.includes(i)) trovati.push(i);
+      const dopo = parole[k+1] || '';
+      if(anno===undefined && /^\d{2}$/.test(dopo) && buono(2000 + +dopo)) anno = 2000 + +dopo;
+    });
+    let mese = trovati.length===1 ? trovati[0] : undefined;
+    if(!trovati.length){
+      const g = /[^0-9]\d{1,2}[ .\-](\d{1,2})[ .\-](20\d{2})[^0-9]/.exec(s);                 // 12-07-2026
+      const a = g ? null : /[^0-9](20\d{2})[ .\-]?(0[1-9]|1[0-2])[^0-9]/.exec(s);            // 2026 09
+      const b = g || a ? null : /[^0-9](0?[1-9]|1[0-2])[ .\-](20\d{2})[^0-9]/.exec(s);       // 09-2026
+      const n = g ? +g[1] : a ? +a[2] : b ? +b[1] : 0;
+      if(n>=1 && n<=12) mese = n - 1;
+      if(g && buono(+g[2])) anno = +g[2];
+    }
+    return { anno, mese };
+  }
+  // In ogni elenco: prima chi non ha mese, poi da gennaio a dicembre, poi per nome.
+  const contOrdina = (a,b)=> a.anno-b.anno || (a.mese==null?-1:a.mese)-(b.mese==null?-1:b.mese) || a.titolo.localeCompare(b.titolo, 'it');
+  // Dentro una categoria tengo insieme i documenti dello stesso tipo ("Estratto conto …", "Riepilogo …"):
+  // il tipo è il nome senza mese, anno e numeri. I corrispettivi sono già tutti dello stesso tipo.
+  function contSerie(d){
+    if(d.categoria==='corrispettivi' || d.categoria==='libro') return '';
+    return d.titolo.replace(/\(\d+\)/g, ' ').split(/[\s_\-\/.]+/)
+      .filter(w=> w && !/^\d+$/.test(w) && !MESI_FULL.some(m=> w.toLowerCase()===m || w.toLowerCase()===m.slice(0,3))).join(' ').trim();
+  }
+  function contPerTipo(docs){
+    const serie = new Map();
+    docs.slice().sort(contOrdina).forEach(d=>{
+      const nome = contSerie(d), k = nome.toLowerCase();
+      if(!serie.has(k)) serie.set(k, { nome: contMaiuscola(nome), docs: [] });
+      serie.get(k).docs.push(d);
+    });
+    const tutte = Array.from(serie.values());
+    if(tutte.length < 2 || !tutte.some(s=>s.docs.length > 1)) return [{ nome:'', docs: docs.slice().sort(contOrdina) }];
+    const gruppi = tutte.filter(s=>s.docs.length > 1).sort((a,b)=>a.nome.localeCompare(b.nome, 'it'));
+    const soli = tutte.filter(s=>s.docs.length===1).map(s=>s.docs[0]).sort(contOrdina);
+    if(soli.length) gruppi.push({ nome:'Altri', docs: soli });
+    return gruppi;
+  }
   const contDisponibile = () => cloudOn() && !!currentUser;
   const contChiaveLocale = () => PREFISSO_MEMORIA + 'contabilita-elenco-' + currentUser.id;
 
@@ -111,6 +161,16 @@
     contFile.set(d.id, b);
     return b;
   }
+  // Scarico in anticipo i file da inviare: iPhone apre la condivisione solo se parte subito dopo il tocco,
+  // quindi quando premi "Invia" devono essere già pronti. Oltre 25 MB lascio perdere.
+  let contPreparo = false;
+  async function contPreparaFile(docs){
+    const manca = docs.filter(d=>!contFile.has(d.id));
+    if(contPreparo || !manca.length || !navigator.onLine || docs.reduce((s,d)=>s + d.dimensione, 0) > 25 * 1024 * 1024) return;
+    contPreparo = true;
+    try{ for(const d of manca){ if(activeTab!=='contabilita') break; await contPrendiFile(d); } }catch(e){}
+    contPreparo = false;
+  }
   function contNomiUnici(docs){
     const usati = {};
     return docs.map(d=>{
@@ -187,11 +247,21 @@
 
   // ---------- Schermata ----------
   function contRiga(d, conSpunta){
-    const el = document.createElement('div'); el.className = 'cont-riga';
-    const sotto = d.stato==='inviato' ? `Inviato il ${contData(d.inviato_il)}` : d.stato==='archivio' ? 'Solo da conservare' : `${contNomeCat(d.categoria)} · ${contPeriodo(d)}`;
-    el.innerHTML = `${conSpunta ? `<label class="cont-spunta"><input type="checkbox" ${contEsclusi.has(d.id) ? '' : 'checked'} aria-label="Includi nell'invio"></label>` : ''}
-      <button type="button" class="cont-apri"><span class="cont-testo"><b>${escapeHtml(d.titolo)}</b><span>${escapeHtml(sotto)} · ${contPeso(d.dimensione)}</span>${conSpunta && contInRitardo(d) ? '<em>In ritardo</em>' : ''}</span><span class="cont-freccia">›</span></button>`;
+    const el = document.createElement('div'); el.className = 'entry-swipe';
+    const sotto = d.stato==='da_inviare' ? `${contNomeCat(d.categoria)} · ${contPeriodo(d)}` : `${contPeriodo(d)} · ${d.stato==='inviato' ? 'Inviato il ' + contData(d.inviato_il) : 'Solo da conservare'}`;
+    el.innerHTML = `<div class="entry-delete-reveal" role="button">Elimina</div><div class="entry-row-content cont-riga">${conSpunta ? `<label class="cont-spunta"><input type="checkbox" ${contEsclusi.has(d.id) ? '' : 'checked'} aria-label="Includi nell'invio"></label>` : ''}
+      <button type="button" class="cont-apri"><span class="cont-testo"><b>${escapeHtml(d.titolo)}</b><span>${escapeHtml(sotto)} · ${contPeso(d.dimensione)}</span>${conSpunta && contInRitardo(d) ? '<em>In ritardo</em>' : ''}</span><span class="cont-freccia">›</span></button></div>`;
+    const riga = el.querySelector('.cont-riga');
+    riga.addEventListener('click', e=>{ if(riga._suppressClick){ e.preventDefault(); e.stopPropagation(); } }, true);
     el.querySelector('.cont-apri').addEventListener('click', ()=> contApriDettaglio(d));
+    el.querySelector('.entry-delete-reveal').addEventListener('click', async ()=>{
+      if(!await askConfirm('Eliminare il documento?', `"${d.titolo}" viene eliminato dal cloud e non si può recuperare.`, 'Elimina')) return;
+      try{
+        await contElimina([d]);
+        const y = window.scrollY; renderMain(); window.scrollTo(0, y); // resto dov'ero nell'elenco
+        showToast('Documento eliminato');
+      }catch(err){ contAvvisoErrore('elimina', err); }
+    });
     return el;
   }
 
@@ -202,7 +272,7 @@
       return;
     }
     if(!contCaricati && !contInCorso && !contErrore) contCarica().then(()=>{ if(activeTab==='contabilita') renderMain(); });
-    const daInviare = contLista.filter(d=>d.stato==='da_inviare').sort((a,b)=> a.anno-b.anno || (a.mese==null?12:a.mese)-(b.mese==null?12:b.mese));
+    const daInviare = contLista.filter(d=>d.stato==='da_inviare').sort(contOrdina);
     const messi = contLista.filter(d=>d.stato!=='da_inviare');
 
     const scelta = document.createElement('div'); scelta.className = 'regime-toggle';
@@ -232,13 +302,26 @@
     if(!docs.length) lista.innerHTML = `<div class="empty-state">${contCaricati ? 'Non c\'è niente da inviare.' : contErrore ? 'Elenco non disponibile.' : 'Carico l\'elenco…'}</div><div class="subnote">I corrispettivi arrivano qui da soli quando crei il PDF.</div>`;
     const invia = document.createElement('button'); invia.className = 'save-btn'; invia.style.marginTop = '12px';
     const scelti = ()=> docs.filter(d=>!contEsclusi.has(d.id));
-    const scrivi = ()=>{ const n = scelti().length; invia.textContent = n ? (n===1 ? 'Invia 1 documento' : `Invia ${n} documenti`) : 'Nessun documento scelto'; invia.disabled = !n; };
+    // Documenti che non vanno spediti da qui: si spostano tutti insieme quelli con la spunta.
+    const sposta = document.createElement('div'); sposta.className = 'cont-sposta';
+    sposta.innerHTML = '<button type="button" class="save-btn secondary" data-s="inviato">Già inviati</button><button type="button" class="save-btn secondary" data-s="archivio">Solo da conservare</button>';
+    sposta.querySelectorAll('button').forEach(b=> b.addEventListener('click', async ()=>{
+      const ds = scelti(), n = ds.length, arch = b.dataset.s==='archivio';
+      if(!n) return;
+      if(n>1 && !await askConfirm(`Spostare ${n} documenti?`, arch ? 'Passano nella cartella dell\'anno come "solo da conservare", senza inviarli.' : 'Passano nella cartella dell\'anno come già inviati, con la data di oggi.', 'Sposta')) return;
+      sposta.querySelectorAll('button').forEach(x=> x.disabled = true);
+      try{ await contCambiaStato(ds, b.dataset.s); showToast(n===1 ? 'Spostato nella cartella' : n + ' documenti spostati nella cartella'); renderMain(); }
+      catch(e){ contAvvisoErrore('sposta', e); scrivi(); }
+    }));
+    const scrivi = ()=>{ const n = scelti().length; sposta.querySelectorAll('button').forEach(x=> x.disabled = !n); invia.textContent = n ? (n===1 ? 'Invia 1 documento' : `Invia ${n} documenti`) : 'Nessun documento scelto'; invia.disabled = !n; };
     docs.forEach(d=>{
       const r = contRiga(d, true);
       r.querySelector('input').addEventListener('change', e=>{ if(e.target.checked) contEsclusi.delete(d.id); else contEsclusi.add(d.id); scrivi(); });
       lista.appendChild(r);
     });
-    if(docs.length){ scrivi(); invia.addEventListener('click', ()=> contInvia(scelti(), invia, scrivi)); card.appendChild(invia); }
+    attachSwipeToDelete(lista);
+    contPreparaFile(docs);
+    if(docs.length){ scrivi(); invia.addEventListener('click', ()=> contInvia(scelti(), invia, scrivi)); card.appendChild(invia); card.appendChild(sposta); }
     container.appendChild(card);
 
     const agg = document.createElement('button'); agg.className = 'save-btn secondary'; agg.textContent = '+ Aggiungi documenti';
@@ -272,11 +355,16 @@
     card.innerHTML = `<h2>Contabilità ${anno}</h2>`;
     if(!docs.length) card.insertAdjacentHTML('beforeend', '<div class="empty-state">Cartella ancora vuota.</div>');
     CONT_CAT.forEach(([k, nome])=>{
-      const gruppo = docs.filter(d=>d.categoria===k).sort((a,b)=>(a.mese==null?-1:a.mese)-(b.mese==null?-1:b.mese));
+      const gruppo = docs.filter(d=>d.categoria===k);
       if(!gruppo.length) return;
-      card.insertAdjacentHTML('beforeend', `<div class="cont-gruppo">${nome}</div>`);
-      gruppo.forEach(d=> card.appendChild(contRiga(d, false)));
+      card.insertAdjacentHTML('beforeend', `<div class="cont-gruppo">${nome}</div><div></div>`);
+      const elenco = card.lastElementChild;
+      contPerTipo(gruppo).forEach(s=>{
+        if(s.nome) elenco.insertAdjacentHTML('beforeend', `<div class="cont-tipo">${escapeHtml(s.nome)}</div>`);
+        s.docs.forEach(d=> elenco.appendChild(contRiga(d, false)));
+      });
     });
+    attachSwipeToDelete(card);
     container.appendChild(card);
     const manca = daInviare.filter(d=>d.anno===anno).length;
     if(manca) card.insertAdjacentHTML('beforeend', `<div class="subnote">${manca===1 ? 'Un documento' : manca + ' documenti'} del ${anno} ${manca===1 ? 'è' : 'sono'} ancora da inviare.</div>`);
@@ -325,7 +413,7 @@
         fatto = true;
       }
     }catch(e){
-      if(e && e.name==='NotAllowedError'){ btn.disabled = false; btn.textContent = 'Pronti: tocca ancora per inviare'; return; }
+      if(e && e.name==='NotAllowedError'){ btn.disabled = false; btn.textContent = 'Pronti: tocca ancora per inviare'; showToast('File pronti: tocca ancora Invia'); return; }
       if(!(e && e.name==='AbortError')) contAvvisoErrore('invio', e);
     }
     if(fatto){
@@ -353,15 +441,15 @@
       <div class="kv-row"><span class="k">Stato</span><span class="v">${d.stato==='inviato' ? 'Inviato il ' + contData(d.inviato_il) : d.stato==='archivio' ? 'Solo da conservare' : 'Da inviare'}</span></div>
       <a class="save-btn cont-link" data-a="apri" aria-disabled="true">Preparo il file…</a>
       <button class="save-btn secondary" data-a="invia">${d.stato==='inviato' ? 'Invia di nuovo' : 'Invia'}</button>
-      <button class="save-btn secondary" data-a="stato">${d.stato==='da_inviare' ? 'Segna come già inviato' : 'Rimetti tra quelli da inviare'}</button>
+      ${[['inviato','Segna come già inviato'],['archivio','Solo da conservare'],['da_inviare','Rimetti tra quelli da inviare']].filter(x=>x[0]!==d.stato).map(x=>`<button class="save-btn secondary" data-stato="${x[0]}">${x[1]}</button>`).join('')}
       <button class="cont-elimina" data-a="elimina">Elimina documento</button>`;
     const q = a=> corpo.querySelector(`[data-a="${a}"]`);
     q('invia').addEventListener('click', e=>{ const b = e.currentTarget, t = d.stato==='inviato' ? 'Invia di nuovo' : 'Invia'; contInvia([d], b, ()=>{ b.textContent = t; }); });
-    q('stato').addEventListener('click', async e=>{
+    corpo.querySelectorAll('[data-stato]').forEach(x=> x.addEventListener('click', async e=>{
       const b = e.currentTarget; b.disabled = true;
-      try{ await contCambiaStato([d], d.stato==='da_inviare' ? 'inviato' : 'da_inviare'); chiudiDocDett(); renderMain(); }
+      try{ await contCambiaStato([d], b.dataset.stato); chiudiDocDett(); renderMain(); }
       catch(err){ contAvvisoErrore('cambia stato', err); b.disabled = false; }
-    });
+    }));
     q('elimina').addEventListener('click', async ()=>{
       if(!await askConfirm('Eliminare il documento?', `"${d.titolo}" viene eliminato dal cloud e non si può recuperare.`, 'Elimina')) return;
       try{ await contElimina([d]); chiudiDocDett(); showToast('Documento eliminato'); renderMain(); }
@@ -398,18 +486,25 @@
   }
   function contMostraScelti(){
     document.getElementById('docAggScelti').textContent = !contAggFile.length ? 'PDF, Excel, CSV o foto, fino a 20 MB'
-      : contAggFile.length===1 ? contAggFile[0].name : contAggFile.length + ' file scelti';
+      : contAggFile.length===1 ? contAggFile[0].name : contAggFile.length + ' file scelti: mese e anno li leggo dal nome di ogni file, se mancano valgono quelli qui sotto';
   }
   document.getElementById('docAggCat').innerHTML = CONT_CAT.map(([k, n])=>`<div class="chip chip-sm" data-cat="${k}">${n}</div>`).join('');
-  document.querySelectorAll('#docAggCat .chip').forEach(c=> c.addEventListener('click', ()=> contScegliCat(c.dataset.cat)));
+  document.querySelectorAll('#docAggCat .chip').forEach(c=> c.addEventListener('click', ()=>{ contScegliCat(c.dataset.cat); contPeriodoDalFile(); }));
   document.querySelectorAll('#docAggInvio button').forEach(b=> b.addEventListener('click', ()=> contScegliInvio(b.dataset.v==='si')));
   document.getElementById('docAggMese').innerHTML = '<option value="">Nessun mese</option>' + MESI_FULL.map((m,i)=>`<option value="${i}">${contMaiuscola(m)}</option>`).join('');
   document.getElementById('docAggFile').addEventListener('change', e=>{
     const tutti = Array.from(e.target.files || []); e.target.value = '';
     contAggFile = tutti.filter(f=> CONT_TIPI[contEst(f.name)] && f.size > 0 && f.size <= CONT_MAX);
     if(contAggFile.length < tutti.length) showToast('Alcuni file non vanno bene: tipo non ammesso o oltre 20 MB');
-    contMostraScelti();
+    contMostraScelti(); contPeriodoDalFile();
   });
+  // Con un solo file scelto riempio mese e anno dal nome: si vedono e si possono correggere prima di salvare.
+  function contPeriodoDalFile(){
+    if(contAggFile.length !== 1) return;
+    const p = contPeriodoDaNome(contAggFile[0].name), sel = document.getElementById('docAggAnno');
+    if(p.mese!==undefined) document.getElementById('docAggMese').value = String(p.mese);
+    if(p.anno!==undefined && Array.from(sel.options).some(o=>+o.value===p.anno)) sel.value = String(p.anno);
+  }
   function contApriAggiungi(){
     const ora = new Date().getFullYear();
     document.getElementById('docAggAnno').innerHTML = Array.from({ length: 8 }, (_,i)=> ora + 1 - i).map(a=>`<option value="${a}">${a}</option>`).join('');
@@ -431,7 +526,8 @@
       for(const f of file){
         btn.textContent = file.length>1 ? `Carico ${salvati+1} di ${file.length}…` : 'Carico…';
         const titolo = file.length>1 ? (nome ? `${nome} ${salvati+1}` : base(f)) : nome || (cat==='altro' ? base(f) : `${contNomeCat(cat)} ${contPeriodo({ anno, mese })}`);
-        await contSalvaFile(f, { categoria:cat, anno, mese, stato, titolo, nome_file:f.name });
+        const p = file.length>1 ? contPeriodoDaNome(f.name) : {};
+        await contSalvaFile(f, { categoria:cat, anno: p.anno===undefined ? anno : p.anno, mese: p.mese===undefined ? mese : p.mese, stato, titolo, nome_file:f.name });
         contAggFile = contAggFile.filter(x=>x!==f); salvati++; // se si interrompe, riprovando non ricarico quelli già salvati
       }
       chiudiDocAgg();
