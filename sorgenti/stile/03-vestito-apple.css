@@ -178,3 +178,5 @@
   .spesa-importo{font-weight:700; font-size:15px; color:var(--red); white-space:nowrap;}
   .spese-mese-vuoto{padding:18px 0; text-align:center; color:var(--ink-muted);}
   @media (prefers-reduced-motion: reduce){ button.stat-box.stat-tappabile{transition:none;} }
+
+  .km-origine{font-size:11.5px; color:var(--ink-faint); margin-top:4px;}

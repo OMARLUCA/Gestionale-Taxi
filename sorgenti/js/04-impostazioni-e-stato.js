@@ -85,11 +85,30 @@
     if(typeof state.years[key].accontiVersati!=='number') state.years[key].accontiVersati = 0;
     return state.years[key];
   }
+  // Km di fine anno presi in automatico: i km di fine turno dell'ultimo giorno lavorato di quell'anno.
+  // Per l'anno in corso sono i km "attuali" (ultimo turno chiuso).
+  function kmFineAuto(year){
+    const keys = Object.keys(state.days||{}).filter(k=> k.startsWith(`${year}-`)).sort();
+    for(let i = keys.length-1; i >= 0; i--){
+      const ke = state.days[keys[i]] && state.days[keys[i]].kmEnd;
+      if(typeof ke === 'number' && ke > 0) return ke;
+    }
+    return null;
+  }
+  // Vale il numero scritto a mano solo se è stato corretto a mano (kmFinaleAMano); altrimenti l'automatico.
+  // I valori scritti prima di questa versione erano stime: se c'è un dato automatico, vince quello.
+  function kmFineEffettivo(year){
+    const y = getYearReadonly(`${year}`);
+    if(y.kmFinaleAMano && typeof y.kmFinale==='number') return y.kmFinale;
+    const auto = kmFineAuto(year);
+    if(auto !== null) return auto;
+    return typeof y.kmFinale==='number' ? y.kmFinale : null;
+  }
+  // Km di inizio anno: quello scritto a mano se c'è, altrimenti i km di fine dell'anno prima.
   function kmInizioEffettivo(year){
     const y = getYearReadonly(`${year}`);
     if(typeof y.kmIniziale==='number') return y.kmIniziale;
-    const prev = getYearReadonly(`${year-1}`);
-    return typeof prev.kmFinale==='number' ? prev.kmFinale : null;
+    return kmFineEffettivo(year-1);
   }
 
   function applyLoadedState(parsed){
@@ -209,6 +228,27 @@
     return km + date;
   }
   let pulizieDaSalvare = false;
+  // Turno a cavallo della mezzanotte con l'impostazione "tieni tutto sul giorno di inizio turno":
+  // se ieri c'è un turno iniziato e non ancora chiuso, all'apertura (e quando si torna nell'app)
+  // mostro ieri invece di oggi, così non serve tornare indietro a mano per segnare le corse.
+  // Solo se sto guardando oggi: se ho scelto io un altro giorno, non lo cambio.
+  function apriSulGiornoDelTurno(){
+    try{
+      if(!state.settings || !state.settings.turnoNotturnoManuale) return false;
+      const oggi = new Date(); oggi.setHours(0,0,0,0);
+      if(dateKey(viewDate) !== dateKey(oggi)) return false;
+      const ieri = new Date(oggi); ieri.setDate(ieri.getDate()-1);
+      const g = state.days[dateKey(ieri)];
+      if(!g || !g.shiftStart || g.shiftEnd) return false;
+      // turno davvero recente (iniziato meno di 20 ore fa), non uno dimenticato aperto
+      if(Date.now() - new Date(g.shiftStart).getTime() > 20*3600*1000) return false;
+      viewDate = ieri;
+      return true;
+    }catch(_){ return false; }
+  }
+  document.addEventListener('visibilitychange', ()=>{
+    if(document.visibilityState === 'visible' && apriSulGiornoDelTurno() && typeof renderMain === 'function') renderMain();
+  });
   async function loadState(){
     try{
       const res = await window.storage.get(storageKey(), false);
@@ -217,6 +257,7 @@
       }
     }catch(e){ /* no data yet */ }
     await pstRecuperaRiserva();
+    apriSulGiornoDelTurno();
     const ricorrenze = generaSpeseRicorrenti();
     if(ricorrenze || pulizieDaSalvare){ pulizieDaSalvare = false; await saveState(); }
   }

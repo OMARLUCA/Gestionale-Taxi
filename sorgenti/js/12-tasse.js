@@ -109,8 +109,13 @@
     const c4b = document.createElement('div'); c4b.className='card';
     c4b.innerHTML = `<h2>Chilometri ${year} · lavoro vs personali</h2>`;
     const kmGrid = document.createElement('div'); kmGrid.className='km-grid';
-    kmGrid.innerHTML = `<div class="field"><label>Km a inizio anno</label><input type="number" id="kmIniInput" value="${kmIniEff!==null ? kmIniEff : ''}" placeholder="es. 84200"></div>
-      <div class="field"><label>Km a fine anno (o attuale)</label><input type="number" id="kmFinInput" value="${typeof yRec.kmFinale==='number' ? yRec.kmFinale : ''}" placeholder="es. 97650"></div>`;
+    const annoChiuso = year < new Date().getFullYear();
+    const kmFinEff = kmFineEffettivo(year);
+    const finAMano = !!(yRec.kmFinaleAMano && typeof yRec.kmFinale==='number');
+    const iniAMano = typeof yRec.kmIniziale==='number';
+    const notaKm = aMano => `<div class="km-origine">${aMano ? 'scritto a mano · svuota per tornare automatico' : 'automatico · puoi correggerlo'}</div>`;
+    kmGrid.innerHTML = `<div class="field"><label>Km a inizio anno</label><input type="number" inputmode="numeric" id="kmIniInput" value="${kmIniEff!==null ? kmIniEff : ''}" placeholder="es. 84200">${notaKm(iniAMano)}</div>
+      <div class="field"><label>${annoChiuso ? 'Km a fine anno' : 'Km attuali (ultimo turno)'}</label><input type="number" inputmode="numeric" id="kmFinInput" value="${kmFinEff!==null ? kmFinEff : ''}" placeholder="es. 97650">${notaKm(finAMano)}</div>`;
     c4b.appendChild(kmGrid);
     const kmResultWrap = document.createElement('div');
     c4b.appendChild(kmResultWrap);
@@ -130,28 +135,34 @@
       }
     }
     const kmNote = document.createElement('div'); kmNote.className='subnote';
-    kmNote.textContent = `Il km iniziale si propone da solo prendendo il km finale dell'anno ${year-1}, per continuità sul contachilometri reale. Puoi correggerlo se serve.`;
+    kmNote.textContent = `I km di fine anno si prendono da soli dall'ultimo turno chiuso dell'anno; quelli di inizio anno sono i km di fine ${year-1}. Puoi correggerli a mano: se svuoti un campo torna automatico.`;
     c4b.appendChild(kmNote);
     container.appendChild(c4b);
     renderKmResult();
+    // Salva solo ciò che è stato cambiato a mano: un campo uguale al valore automatico resta automatico,
+    // un campo svuotato torna automatico.
+    function salvaKmAnnoValori(){
+      const ini = document.getElementById('kmIniInput').value.trim();
+      const fin = document.getElementById('kmFinInput').value.trim();
+      const yr = ensureYear(`${year}`);
+      const iniAuto = kmFineEffettivo(year-1);
+      if(ini === '' || (iniAuto !== null && parseFloat(ini) === iniAuto && typeof yr.kmIniziale !== 'number')) yr.kmIniziale = null;
+      else yr.kmIniziale = parseFloat(ini);
+      const finAuto = kmFineAuto(year);
+      if(fin === ''){ yr.kmFinaleAMano = false; if(finAuto !== null) yr.kmFinale = null; }
+      else if(finAuto !== null && parseFloat(fin) === finAuto && !yr.kmFinaleAMano){ /* resta automatico */ }
+      else { yr.kmFinale = parseFloat(fin); yr.kmFinaleAMano = true; }
+    }
     function scheduleKmSave(){
       clearTimeout(kmAnnoTO);
       kmAnnoTO = setTimeout(async ()=>{
-        const ini = document.getElementById('kmIniInput').value;
-        const fin = document.getElementById('kmFinInput').value;
-        const yr = ensureYear(`${year}`);
-        yr.kmIniziale = ini==='' ? null : parseFloat(ini);
-        yr.kmFinale = fin==='' ? null : parseFloat(fin);
+        salvaKmAnnoValori();
         await saveState();
       }, 500);
     }
     function salvaKmAnnoSubito(){
       clearTimeout(kmAnnoTO);
-      const ini = document.getElementById('kmIniInput').value;
-      const fin = document.getElementById('kmFinInput').value;
-      const yr = ensureYear(`${year}`);
-      yr.kmIniziale = ini==='' ? null : parseFloat(ini);
-      yr.kmFinale = fin==='' ? null : parseFloat(fin);
+      salvaKmAnnoValori();
       saveState();
     }
     document.getElementById('kmIniInput').addEventListener('input', ()=>{ renderKmResult(); scheduleKmSave(); });
