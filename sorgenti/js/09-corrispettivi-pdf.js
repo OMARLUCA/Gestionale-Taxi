@@ -26,6 +26,7 @@
   const CORR_IMG_PX_H = 1948, CORR_HEADER_ROW0 = 38, CORR_HEADER_ROWS = 148;
   const CORR_ROW0_TOP = 244.7, CORR_ROW_STEP = 23.65;
   function corrRowY(i){ return CORR_PAGE_H - CORR_Y_SHIFT - (CORR_ROW0_TOP + i*CORR_ROW_STEP) - 13.0; }
+  const CORR_SU = 2; // gli importi stanno a metà riga, come nei moduli compilati al computer
   const CORR_COL_X1 = [354.1, 635.5, 916.6];
 
   // I due modelli del registro corrispettivi sono file a parte (cartella modelli): il telefono li
@@ -47,12 +48,17 @@
     }catch(e){}
   }
 
+  // Nome di file e titolo, uguali a quelli già mandati all'Unione: "2026 LIBRO CORRISPETTIVI DICEMBRE"
+  function nomeCorrispettivi(year, month){
+    return `${year} LIBRO CORRISPETTIVI${month==null ? '' : ' ' + MESI_FULL[month].toUpperCase()}`;
+  }
+
   async function fillCorrispettiviTemplate(year, month){
     if(!window.PDFLib) await window.caricaLibrerie();
     const { PDFDocument, StandardFonts, rgb } = PDFLib;
     const imgBytes = await caricaModello('corrispettivi-pagina-1.png');
     const pdfDoc = await PDFDocument.create();
-    titoloPdf(pdfDoc, `Corrispettivi ${MESI_FULL[month].charAt(0).toUpperCase()+MESI_FULL[month].slice(1)} ${year}`);
+    titoloPdf(pdfDoc, nomeCorrispettivi(year, month));
     const CORR_TOP_MARGIN = 0; // il margine bianco è già dentro l'immagine: la pagina resta della misura originale
     const page = pdfDoc.addPage([CORR_PAGE_W, CORR_PAGE_H + CORR_TOP_MARGIN]);
     const bgImg = await pdfDoc.embedPng(imgBytes);
@@ -75,28 +81,39 @@
       if(text===null || text===undefined || text==='') return;
       const s = String(text);
       const fnt = f||bold, sz = size||10.5;
-      const w = fnt.widthOfTextAtSize(s, sz);
+      const w = [...s].reduce((tot,c)=> tot + fnt.widthOfTextAtSize(c, sz), 0); // lettera per lettera: è così che viene disegnato
       page.drawText(s, { x: x1-w, y, size: sz, font: fnt, color: black });
     }
 
+    // Come nei moduli che Omar compilava al computer: tutto maiuscolo, grassetto, 12 punti.
+    // Se una scritta è troppo lunga per il suo spazio, si rimpicciolisce.
+    function drawCampo(text, x, y, maxW){
+      const s = String(text||'').toUpperCase(); if(!s) return;
+      const w = bold.widthOfTextAtSize(s, 12);
+      drawLeft(s, x, y, w > maxW ? 12*maxW/w : 12, bold);
+    }
+    function drawCentro(text, xc, y){ drawLeft(text, xc - bold.widthOfTextAtSize(text, 12)/2, y, 12, bold); }
+
     const r = state.settings.registro;
-    drawLeft(MESI_FULL[month].toUpperCase(), 329.7, CORR_PAGE_H-CORR_Y_SHIFT-65.8, 12, bold);
-    drawLeft(String(year), 394.6, CORR_PAGE_H-CORR_Y_SHIFT-65.8, 12, bold);
+    drawCentro(`${MESI_FULL[month].toUpperCase()}  ${year}`, 375.5, CORR_PAGE_H-CORR_Y_SHIFT-64.4);
     const mkeyF = `${year}-${pad(month+1)}`;
     const mrecF = getMonthReadonly(mkeyF);
-    drawLeft(String(month+1), 603.7, CORR_PAGE_H-CORR_Y_SHIFT-65.8, 12, bold);
-    drawLeft(r.codUtente, 725, CORR_PAGE_H-CORR_Y_SHIFT-65.8);
-    drawLeft(r.conducente, 165.7, CORR_PAGE_H-CORR_Y_SHIFT-100.5);
-    drawLeft(r.indirizzo, 165.7, CORR_PAGE_H-CORR_Y_SHIFT-118.7);
-    drawLeft(r.citta, 165.7, CORR_PAGE_H-CORR_Y_SHIFT-137.4);
-    drawLeft(r.vettura1, 149.3, CORR_PAGE_H-CORR_Y_SHIFT-172.0);
-    drawLeft(r.targa1, 390.7, CORR_PAGE_H-CORR_Y_SHIFT-172.0);
-    drawLeft(r.civ1, 583.6, CORR_PAGE_H-CORR_Y_SHIFT-172.0);
-    drawLeft(r.alim1, 776.5, CORR_PAGE_H-CORR_Y_SHIFT-172.0);
-    drawLeft(r.vettura2, 149.3, CORR_PAGE_H-CORR_Y_SHIFT-195.1);
-    drawLeft(r.targa2, 390.7, CORR_PAGE_H-CORR_Y_SHIFT-195.1);
-    drawLeft(r.civ2, 583.6, CORR_PAGE_H-CORR_Y_SHIFT-195.1);
-    drawLeft(r.alim2, 776.5, CORR_PAGE_H-CORR_Y_SHIFT-195.1);
+    // Il foglio è progressivo di mese in mese, anche da un anno all'altro; senza numero di partenza vale il mese.
+    const base = parseInt(r.foglioGen2026, 10);
+    const foglio = base > 0 ? base + (year-2026)*12 + month : month+1;
+    drawCentro(String(foglio > 0 ? foglio : month+1), 610.35, CORR_PAGE_H-CORR_Y_SHIFT-64.4);
+    drawCampo(r.codUtente, 725, CORR_PAGE_H-CORR_Y_SHIFT-65.8, 190);
+    drawCampo(r.conducente, 165.7, CORR_PAGE_H-CORR_Y_SHIFT-100.5, 300);
+    drawCampo(r.indirizzo, 165.7, CORR_PAGE_H-CORR_Y_SHIFT-118.7, 300);
+    drawCampo(r.citta, 165.7, CORR_PAGE_H-CORR_Y_SHIFT-137.4, 300);
+    drawCampo(r.vettura1, 149.3, CORR_PAGE_H-CORR_Y_SHIFT-172.0, 196);
+    drawCampo(r.targa1, 390.7, CORR_PAGE_H-CORR_Y_SHIFT-172.0, 150);
+    drawCampo(r.civ1, 583.6, CORR_PAGE_H-CORR_Y_SHIFT-172.0, 140);
+    drawCampo(r.alim1, 776.5, CORR_PAGE_H-CORR_Y_SHIFT-172.0, 138);
+    drawCampo(r.vettura2, 149.3, CORR_PAGE_H-CORR_Y_SHIFT-195.1, 196);
+    drawCampo(r.targa2, 390.7, CORR_PAGE_H-CORR_Y_SHIFT-195.1, 150);
+    drawCampo(r.civ2, 583.6, CORR_PAGE_H-CORR_Y_SHIFT-195.1, 140);
+    drawCampo(r.alim2, 776.5, CORR_PAGE_H-CORR_Y_SHIFT-195.1, 138);
 
     const daysInMonth = new Date(year, month+1, 0).getDate();
     const CORR_CELL_W = 230; // larghezza misurata della colonna Incasso, dai bordi reali dell'immagine
@@ -125,11 +142,11 @@
       if(eff>0){
         total += eff;
         const txt = eff.toLocaleString('it-IT', { minimumFractionDigits:2, maximumFractionDigits:2 });
-        drawRight(txt, CORR_COL_X1[col], corrRowY(i));
+        drawRight(txt, CORR_COL_X1[col], corrRowY(i)+CORR_SU, 12);
       } else {
         const motivo = getDayReadonly(dk).giornoMotivo;
         if(motivo && motivo!=='riposo'){
-          drawRight(MOTIVO_LABELS[motivo] || '', CORR_COL_X1[col], corrRowY(i), 9, bold);
+          drawRight((MOTIVO_LABELS[motivo] || '').toUpperCase(), CORR_COL_X1[col], corrRowY(i)+CORR_SU, 12, bold);
         }
       }
     }
@@ -138,16 +155,16 @@
     const presenze = (()=>{ let c=0; for(let d=1; d<=daysInMonth; d++){ if(corrispettivoEffettivoGiorno(dateKey(new Date(year,month,d)))>0) c++; } return c; })();
     const ferie = (()=>{ let c=0; for(let d=1; d<=daysInMonth; d++){ const dk = dateKey(new Date(year,month,d)); if(corrispettivoEffettivoGiorno(dk)<=0 && getDayReadonly(dk).giornoMotivo==='ferie') c++; } return c; })();
     const riposi = Math.max(0, daysInMonth - presenze - ferie);
-    drawLeft(String(presenze), 289.3, CORR_PAGE_H-CORR_Y_SHIFT-513.6);
-    drawLeft(String(riposi), 289.3, CORR_PAGE_H-CORR_Y_SHIFT-536.3);
-    if(ferie>0) drawLeft(String(ferie), 289.3, CORR_PAGE_H-CORR_Y_SHIFT-558.9);
+    drawRight(String(presenze), 301.5, CORR_PAGE_H-CORR_Y_SHIFT-510.6, 11);
+    drawRight(String(riposi), 301.5, CORR_PAGE_H-CORR_Y_SHIFT-533.3, 11);
+    if(ferie>0) drawRight(String(ferie), 301.5, CORR_PAGE_H-CORR_Y_SHIFT-555.9, 11);
 
     // Annotazioni: 4 righe misurate sull'immagine del modulo, testo a capo automatico
     if(mrecF.note){
-      const noteFont = font, noteSize = 10.5;
+      const noteFont = bold, noteSize = 12;
       const ANNOT_X0 = 165, ANNOT_MAXW = 750;
       const ANNOT_Y = [CORR_PAGE_H-CORR_Y_SHIFT-594.36+3, CORR_PAGE_H-CORR_Y_SHIFT-614.88+3, CORR_PAGE_H-CORR_Y_SHIFT-635.76+3, CORR_PAGE_H-CORR_Y_SHIFT-656.46+3];
-      const words = String(mrecF.note).replace(/\r/g,'').split(/\s+/).filter(Boolean);
+      const words = String(mrecF.note).toUpperCase().replace(/\r/g,'').split(/\s+/).filter(Boolean);
       const lines = [];
       let cur = '';
       for(const w of words){
@@ -278,7 +295,7 @@
     const pdfDoc = await fillCorrispettiviTemplate(year, month);
     const bytes = await pdfDoc.save();
     const blob = bytesToBlob(bytes);
-    const filename = `corrispettivi-${MESI[month]}-${year}.pdf`;
+    const filename = nomeCorrispettivi(year, month) + '.pdf';
     btn.disabled = false;
     replaceWithOpenLink(btn, blob, filename);
     trackCorrispettivoGenerato(year, month);
@@ -295,7 +312,7 @@
     showToast('Genero il libro annuale…');
     const { PDFDocument } = PDFLib;
     const outDoc = await PDFDocument.create();
-    titoloPdf(outDoc, `Libro corrispettivi ${year}`);
+    titoloPdf(outDoc, nomeCorrispettivi(year, null));
     for(let mo=0; mo<12; mo++){
       const filled = await fillCorrispettiviTemplate(year, mo);
       const [copiedPage] = await outDoc.copyPages(filled, [0]);
@@ -303,7 +320,7 @@
     }
     const bytes = await outDoc.save();
     const blob = bytesToBlob(bytes);
-    const filename = `libro-corrispettivi-${year}.pdf`;
+    const filename = nomeCorrispettivi(year, null) + '.pdf';
     btn.disabled = false;
     replaceWithOpenLink(btn, blob, filename);
     trackCorrispettivoGenerato(year, null);
@@ -327,18 +344,18 @@
     if(rec.month==null){
       const { PDFDocument } = PDFLib;
       const outDoc = await PDFDocument.create();
-      titoloPdf(outDoc, `Libro corrispettivi ${rec.year}`);
+      titoloPdf(outDoc, nomeCorrispettivi(rec.year, null));
       for(let mo=0; mo<12; mo++){
         const filled = await fillCorrispettiviTemplate(rec.year, mo);
         const [copiedPage] = await outDoc.copyPages(filled, [0]);
         outDoc.addPage(copiedPage);
       }
       const bytes = await outDoc.save();
-      return { bytes, filename: `libro-corrispettivi-${rec.year}.pdf` };
+      return { bytes, filename: nomeCorrispettivi(rec.year, null) + '.pdf' };
     } else {
       const pdfDoc = await fillCorrispettiviTemplate(rec.year, rec.month);
       const bytes = await pdfDoc.save();
-      return { bytes, filename: `corrispettivi-${MESI[rec.month]}-${rec.year}.pdf` };
+      return { bytes, filename: nomeCorrispettivi(rec.year, rec.month) + '.pdf' };
     }
   };
   // Storico invii: un log leggero (solo riepilogo, niente allegati) di ogni invio fatto dalla sezione

@@ -14,6 +14,7 @@
     document.getElementById('regIndirizzo').value = r.indirizzo;
     document.getElementById('regCitta').value = r.citta;
     document.getElementById('regCodUtente').value = r.codUtente;
+    document.getElementById('regFoglio').value = r.foglioGen2026 || '';
     document.getElementById('regVettura1').value = r.vettura1;
     document.getElementById('regTarga1').value = r.targa1;
     document.getElementById('regCiv1').value = r.civ1;
@@ -34,6 +35,7 @@
       indirizzo: document.getElementById('regIndirizzo').value.trim(),
       citta: document.getElementById('regCitta').value.trim(),
       codUtente: document.getElementById('regCodUtente').value.trim(),
+      foglioGen2026: document.getElementById('regFoglio').value.replace(/\D/g, ''),
       vettura1: document.getElementById('regVettura1').value.trim(),
       targa1: document.getElementById('regTarga1').value.trim(),
       civ1: document.getElementById('regCiv1').value.trim(),

@@ -238,7 +238,7 @@
         const ok = await askConfirm('Già inviato', `${mese==null ? 'Il libro' : 'Il corrispettivo di'} ${periodo} risulta già inviato. Metto anche questa nuova versione tra i documenti da inviare?`, 'Sì, aggiungi', 'No');
         if(!ok) return;
       }
-      await contSalvaFile(blob, { categoria, anno, mese, stato:'da_inviare', nome_file:nomeFile, titolo:`${contNomeCat(categoria)} ${periodo}` });
+      await contSalvaFile(blob, { categoria, anno, mese, stato:'da_inviare', nome_file:nomeFile, titolo:nomeCorrispettivi(anno, mese) });
       await contElimina(uguali.filter(d=>d.stato==='da_inviare')); // la versione vecchia non ancora inviata lascia il posto alla nuova
       showToast('Messo in Contabilità, da inviare');
       if(mese==null) await contProponiPulizia(anno);

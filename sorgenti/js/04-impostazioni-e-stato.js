@@ -21,7 +21,7 @@
     posteggiAttivi: false,
     zoomAbilitato: false,
     scanAnagrafica: { nome:'', sigla:'', seriale:'', iban:'' },
-    registro: { conducente:'', indirizzo:'', citta:'', vettura1:'', targa1:'', civ1:'', alim1:'', vettura2:'', targa2:'', civ2:'', alim2:'', codUtente:'', intestazione:true }
+    registro: { conducente:'', indirizzo:'', citta:'', vettura1:'', targa1:'', civ1:'', alim1:'', vettura2:'', targa2:'', civ2:'', alim2:'', codUtente:'', foglioGen2026:'', intestazione:true }
   };
   const GESTIONE_DEFAULTS = {
     commercianti: { fisso: 4611.64, aliquotaEcc: 24.48 },
