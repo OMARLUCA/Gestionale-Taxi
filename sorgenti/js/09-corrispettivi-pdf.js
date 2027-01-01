@@ -38,11 +38,21 @@
     return new Uint8Array(await r.arrayBuffer());
   }
 
+  // Titolo dentro il PDF: senza, i lettori mostrano "Unknown" al posto del nome.
+  function titoloPdf(doc, titolo){
+    try{
+      doc.setTitle(titolo, { showInWindowTitleBar: true });
+      doc.setCreator('Gestionale Taxi');
+      doc.setProducer('Gestionale Taxi');
+    }catch(e){}
+  }
+
   async function fillCorrispettiviTemplate(year, month){
     if(!window.PDFLib) await window.caricaLibrerie();
     const { PDFDocument, StandardFonts, rgb } = PDFLib;
     const imgBytes = await caricaModello('corrispettivi-pagina-1.png');
     const pdfDoc = await PDFDocument.create();
+    titoloPdf(pdfDoc, `Corrispettivi ${MESI_FULL[month].charAt(0).toUpperCase()+MESI_FULL[month].slice(1)} ${year}`);
     const CORR_TOP_MARGIN = 0; // il margine bianco è già dentro l'immagine: la pagina resta della misura originale
     const page = pdfDoc.addPage([CORR_PAGE_W, CORR_PAGE_H + CORR_TOP_MARGIN]);
     const bgImg = await pdfDoc.embedPng(imgBytes);
@@ -178,7 +188,7 @@
       try{
         const file = new File([blob], filename, { type: mime });
         if(navigator.canShare && navigator.canShare({ files: [file] })){
-          await navigator.share({ files: [file] });
+          await navigator.share({ files: [file], title: filename.replace(/\.pdf$/i,'').replace(/-/g,' ') });
           return;
         }
         showToast('Condivisione non supportata: usa "Tocca qui per scaricare"');
@@ -232,7 +242,7 @@
       try{
         const file = new File([blob], filename, { type: 'application/pdf' });
         if(navigator.canShare && navigator.canShare({ files: [file] })){
-          await navigator.share({ files: [file] });
+          await navigator.share({ files: [file], title: filename.replace(/\.pdf$/i,'').replace(/-/g,' ') });
           return;
         }
         showToast('Condivisione file non supportata su questo browser: usa "Tocca qui per aprire il PDF" e poi Condividi da lì');
@@ -284,6 +294,7 @@
     showToast('Genero il libro annuale…');
     const { PDFDocument } = PDFLib;
     const outDoc = await PDFDocument.create();
+    titoloPdf(outDoc, `Libro corrispettivi ${year}`);
     for(let mo=0; mo<12; mo++){
       const filled = await fillCorrispettiviTemplate(year, mo);
       const [copiedPage] = await outDoc.copyPages(filled, [0]);
@@ -314,6 +325,7 @@
     if(rec.month==null){
       const { PDFDocument } = PDFLib;
       const outDoc = await PDFDocument.create();
+      titoloPdf(outDoc, `Libro corrispettivi ${rec.year}`);
       for(let mo=0; mo<12; mo++){
         const filled = await fillCorrispettiviTemplate(rec.year, mo);
         const [copiedPage] = await outDoc.copyPages(filled, [0]);
