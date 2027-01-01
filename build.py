@@ -36,11 +36,13 @@ PROVA = {
     'prefissoMemoria': 'prova:',
     'chiaveAccesso': 'sb-prova-accesso',
     'salvataggioParziale': 'prova_salva_parziale',
+    'cassettaDocumenti': 'prova-documenti',
     'tabelle': {
         'registro': 'prova_registro',
         'posteggi_comuni': 'prova_posteggi_comuni',
         'posteggi_admin': 'prova_posteggi_admin',
         'errori': 'prova_errori',
+        'documenti': 'prova_documenti',
         # l'assistente vocale resta solo nella versione vera
         'telegram_codici': 'prova_non_disponibile',
         'telegram_collegamenti': 'prova_non_disponibile',

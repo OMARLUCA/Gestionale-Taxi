@@ -10,6 +10,7 @@ insieme, nell'ordine di `ORDINE.txt`, nell'unico `index.html` che viene pubblica
 | `stile/02-riconciliazione.css` | grafica della riconciliazione carte |
 | `stile/03-vestito-apple.css` | ritocchi in stile iPhone |
 | `stile/04-misure-compatte.css` | misure compatte e ultimi ritocchi |
+| `stile/05-contabilita.css` | grafica della contabilità |
 | `01-librerie.html` | librerie esterne (database, PDF, Excel) |
 | `02-schermate.html` | tutte le schermate e i fogli (voce, impostazioni, accesso…) |
 | `js/01-avvio-e-memoria.js` | partenza e memoria del telefono |
@@ -34,6 +35,7 @@ insieme, nell'ordine di `ORDINE.txt`, nell'unico `index.html` che viene pubblica
 | `js/20-backup.js` | esporta e importa i dati |
 | `js/21-partenza.js` | avvio dell'app |
 | `js/22-riconciliazione-carte.js` | riconciliazione dei pagamenti con carta |
+| `js/23-contabilita.js` | contabilità: documenti da inviare, inviati, cartelle per anno |
 | `03-coda.html` | installazione come app, chiusura dei fogli col dito |
 
 ## Codice illeggibile

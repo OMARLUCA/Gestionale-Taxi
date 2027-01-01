@@ -29,6 +29,10 @@
     <svg viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>
     Posteggi
   </button>
+  <button data-tab="contabilita">
+    <svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+    Contabilità
+  </button>
   <button data-tab="riconciliazione">
     <svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/><path d="M6 15h4"/></svg>
     Riconciliazione
@@ -164,6 +168,30 @@
     <div class="form-row"><label>Scadenza</label><input type="date" id="dlData"></div>
     <div class="form-row"><label>Nota (opzionale)</label><textarea id="dlNota" rows="1" placeholder="es. importo, riferimento..."></textarea></div>
     <button class="save-btn" id="saveDeadline">Salva scadenza</button>
+  </div>
+</div>
+
+<!-- Contabilità: aggiungi documenti -->
+<div class="overlay" id="overlayDocAggiungi">
+  <div class="sheet">
+    <div class="sheet-head"><h3>Aggiungi documenti</h3><button id="closeDocAgg" aria-label="Chiudi">✕</button></div>
+    <div class="form-row"><label class="cont-file"><b>Scegli i file</b><span id="docAggScelti"></span><input type="file" id="docAggFile" multiple accept=".pdf,.csv,.xls,.xlsx,.jpg,.jpeg,.png,.heic,.zip"></label></div>
+    <div class="chip-row" id="docAggCat"></div>
+    <div class="cont-due">
+      <div class="form-row"><label for="docAggMese">Mese</label><select id="docAggMese"></select></div>
+      <div class="form-row"><label for="docAggAnno">Anno</label><select id="docAggAnno"></select></div>
+    </div>
+    <div class="form-row"><label for="docAggNome">Nome (facoltativo)</label><input type="text" id="docAggNome" maxlength="120" autocomplete="off"></div>
+    <div class="regime-toggle" id="docAggInvio"><button type="button" data-v="si">Da inviare</button><button type="button" data-v="no">Solo da conservare</button></div>
+    <button class="save-btn" id="docAggSalva">Salva</button>
+  </div>
+</div>
+
+<!-- Contabilità: un documento -->
+<div class="overlay" id="overlayDocDettaglio">
+  <div class="sheet">
+    <div class="sheet-head"><h3 id="docDettTitolo"></h3><button id="closeDocDett" aria-label="Chiudi">✕</button></div>
+    <div id="docDettCorpo"></div>
   </div>
 </div>
 

@@ -1,0 +1,30 @@
+  /* =====================================================================
+     CONTABILITÀ — documenti da inviare, inviati, cartelle per anno
+     ===================================================================== */
+  .cont-riga{display:flex; align-items:center; gap:4px; border-bottom:1px solid var(--border);}
+  .cont-riga:last-child{border-bottom:none;}
+  .cont-spunta{display:flex; align-items:center; justify-content:center; width:44px; min-height:56px; margin-left:-10px; flex-shrink:0; cursor:pointer;}
+  .cont-spunta input{width:22px; height:22px; accent-color:var(--amber); cursor:pointer;}
+  .cont-apri{flex:1; min-width:0; min-height:56px; display:flex; align-items:center; gap:12px; padding:9px 0; background:none; border:none; color:var(--ink); text-align:left; cursor:pointer;}
+  .cont-testo{flex:1; min-width:0; display:flex; flex-direction:column; align-items:flex-start; line-height:1.3;}
+  .cont-testo b{font-size:16px; font-weight:600; overflow-wrap:anywhere;}
+  .cont-testo span{font-size:13px; color:var(--ink-muted);}
+  .cont-testo em{font-style:normal; font-size:12px; font-weight:700; color:var(--red); margin-top:2px;}
+  .cont-freccia{color:var(--ink-faint); font-size:20px; flex-shrink:0;}
+  .cont-cartella{width:30px; height:30px; flex-shrink:0; fill:var(--amber-soft); stroke:var(--gold-2); stroke-width:1.6; stroke-linejoin:round;}
+  .cont-gruppo{margin:16px 0 2px; font-size:13px; font-weight:700; color:var(--ink-muted);}
+  .cont-indietro{min-height:44px; padding:0 8px 0 0; background:none; border:none; color:var(--amber-ink); font-size:16px; font-weight:600; cursor:pointer;}
+  .cont-link{display:block; text-align:center; text-decoration:none; margin-top:16px;}
+  .cont-link[aria-disabled="true"]{opacity:.55; pointer-events:none;}
+  #docDettCorpo .save-btn + .save-btn{margin-top:10px;}
+  #docDettTitolo{text-transform:none; letter-spacing:0; overflow-wrap:anywhere; min-width:0;}
+  .cont-elimina{display:block; width:100%; min-height:44px; margin-top:10px; background:none; border:none; color:var(--red); font-size:15px; font-weight:600; cursor:pointer;}
+  .cont-file{position:relative; display:block; padding:16px; text-align:center; border:1.5px dashed var(--amber-line); border-radius:14px; background:var(--tile); cursor:pointer; transition:transform 100ms ease-out;}
+  .cont-file:active{transform:scale(0.98);}
+  .cont-file b{display:block; font-size:16px; color:var(--amber-ink);}
+  .cont-file span{display:block; margin-top:3px; font-size:13px; color:var(--ink-muted); overflow-wrap:anywhere;}
+  .cont-file input{position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer;}
+  .cont-due{display:grid; grid-template-columns:minmax(0,3fr) minmax(0,2fr); gap:10px;}
+  #overlayDocAggiungi .chip-sm{flex:1 1 45%; font-size:14px !important;}
+  .save-btn:disabled{opacity:.55;}
+  @media (prefers-reduced-motion: reduce){ .cont-file{transition:none;} .cont-file:active{transform:none;} }

@@ -284,6 +284,7 @@
     trackCorrispettivoGenerato(year, month);
     await saveState();
     showToast('PDF pronto, tocca il link per aprirlo');
+    contDaGestionale(year, month, blob, filename); // copia in Contabilità, tra i documenti da inviare
   }
 
   async function exportLibroAnnoUfficiale(year, btn){
@@ -308,6 +309,7 @@
     trackCorrispettivoGenerato(year, null);
     await saveState();
     showToast('Libro pronto, tocca il link per aprirlo');
+    contDaGestionale(year, null, blob, filename);
   }
 
   // Esposti per la sezione Riconciliazione (IIFE separata): rigenerazione al volo dei PDF corrispettivi

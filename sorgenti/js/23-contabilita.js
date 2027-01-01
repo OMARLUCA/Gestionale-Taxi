@@ -1,0 +1,444 @@
+  // ===================== CONTABILITÀ: documenti da inviare e inviati =====================
+  // I file stanno nello spazio file di Supabase (cassetta privata: ognuno vede solo i suoi), non nel
+  // telefono. L'elenco sta in una tabella sua ('documenti'), separata dal registro: questa sezione
+  // non scrive mai nei dati di corse, spese, turni o corrispettivi.
+  const CONT_CASSETTA = AMBIENTE.cassettaDocumenti || 'documenti';
+  // [chiave, nome, di solito va inviato]
+  const CONT_CAT = [
+    ['corrispettivi', 'Corrispettivi', true],
+    ['libro', 'Libro corrispettivi', true],
+    ['nexi', 'Nexi', true],
+    ['amex', 'Amex', true],
+    ['bollo', 'Bollo', true],
+    ['f24', 'F24', false],
+    ['unico', 'Modello Unico', false],
+    ['altro', 'Altro', true]
+  ];
+  const CONT_TIPI = {
+    pdf:'application/pdf', csv:'text/csv', xls:'application/vnd.ms-excel',
+    xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    jpg:'image/jpeg', jpeg:'image/jpeg', png:'image/png', heic:'image/heic', zip:'application/zip'
+  };
+  const CONT_MAX = 20 * 1024 * 1024;
+  const CONT_MESI_AVVISO = 2; // dopo quanti mesi un documento non inviato fa comparire l'avviso in Oggi
+
+  let contLista = [], contUtente = null, contCaricati = false, contInCorso = null, contErrore = false;
+  let contVista = 'da_inviare', contCartella = null;
+  const contEsclusi = new Set();   // documenti tolti dalla spunta in "Da inviare"
+  const contFile = new Map();      // file già scaricati in questa apertura dell'app
+
+  const contNomeCat = k => (CONT_CAT.find(c=>c[0]===k) || [k, k])[1];
+  const contMaiuscola = s => s.charAt(0).toUpperCase() + s.slice(1);
+  const contPeso = b => b < 1048576 ? Math.max(1, Math.round(b/1024)) + ' KB' : (b/1048576).toFixed(1).replace('.', ',') + ' MB';
+  const contPeriodo = d => (d.mese==null ? '' : contMaiuscola(MESI_FULL[d.mese]) + ' ') + d.anno;
+  const contData = s => new Date(s).toLocaleDateString('it-IT');
+  const contEst = nome => { const m = /\.([a-z0-9]+)$/i.exec(nome || ''); return m ? m[1].toLowerCase() : ''; };
+  const contDisponibile = () => cloudOn() && !!currentUser;
+  const contChiaveLocale = () => PREFISSO_MEMORIA + 'contabilita-elenco-' + currentUser.id;
+
+  // Se cambia l'utente su questo telefono, l'elenco dell'altro sparisce subito dalla memoria.
+  function contPreparaUtente(){
+    const id = currentUser && currentUser.id || null;
+    if(id === contUtente) return;
+    contUtente = id; contLista = []; contCaricati = false; contInCorso = null; contErrore = false;
+    contEsclusi.clear(); contFile.clear(); contCartella = null;
+    if(id){ try{ contLista = JSON.parse(localStorage.getItem(contChiaveLocale()) || '[]'); }catch(e){ contLista = []; } }
+  }
+  function contRicordaElenco(){ try{ localStorage.setItem(contChiaveLocale(), JSON.stringify(contLista)); }catch(e){} }
+
+  function contCarica(){
+    contPreparaUtente();
+    if(!contDisponibile()) return Promise.resolve(false);
+    if(contInCorso) return contInCorso;
+    const io = contUtente;
+    contInCorso = (async ()=>{
+      try{
+        const { data, error } = await sb.from(TAB('documenti')).select('*').order('creato_il', { ascending:false });
+        if(error) throw error;
+        if(io !== contUtente) return false;
+        contLista = data || []; contCaricati = true; contErrore = false;
+        contRicordaElenco();
+        return true;
+      }catch(e){
+        if(io === contUtente){ contErrore = true; if(navigator.onLine) segnalaErrore('contabilità: elenco', e); }
+        return false;
+      }finally{ if(io === contUtente) contInCorso = null; }
+    })();
+    return contInCorso;
+  }
+
+  async function contSalvaFile(blob, dati){
+    const est = contEst(dati.nome_file);
+    const tipo = CONT_TIPI[est];
+    if(!tipo) throw new Error('tipo non ammesso');
+    const id = (crypto.randomUUID ? crypto.randomUUID() : ([1e7]+-1e3+-4e3+-8e3+-1e11).replace(/[018]/g, c=>(c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c/4).toString(16)));
+    const percorso = `${currentUser.id}/${dati.anno}/${id}.${est}`;
+    const corpo = new Blob([blob], { type: tipo });
+    const su = await sb.storage.from(CONT_CASSETTA).upload(percorso, corpo, { contentType: tipo, upsert: false });
+    if(su.error) throw su.error;
+    const { data, error } = await sb.from(TAB('documenti')).insert(Object.assign({
+      id, percorso, tipo, dimensione: corpo.size, mese: null
+    }, dati, { titolo: dati.titolo.slice(0,200), nome_file: dati.nome_file.slice(-200) })).select().single();
+    if(error){ await sb.storage.from(CONT_CASSETTA).remove([percorso]); throw error; } // niente file orfani
+    contLista.unshift(data); contFile.set(id, corpo); contRicordaElenco();
+    return data;
+  }
+  async function contElimina(docs){
+    if(!docs.length) return;
+    const ids = docs.map(d=>d.id);
+    const f = await sb.storage.from(CONT_CASSETTA).remove(docs.map(d=>d.percorso));
+    if(f.error) throw f.error;
+    const r = await sb.from(TAB('documenti')).delete().in('id', ids);
+    if(r.error) throw r.error;
+    contLista = contLista.filter(d=>!ids.includes(d.id));
+    ids.forEach(id=>{ contFile.delete(id); contEsclusi.delete(id); });
+    contRicordaElenco();
+  }
+  async function contCambiaStato(docs, stato){
+    const ids = docs.map(d=>d.id);
+    const campi = { stato, inviato_il: stato==='inviato' ? new Date().toISOString() : null };
+    const { data, error } = await sb.from(TAB('documenti')).update(campi).in('id', ids).select('id');
+    if(error) throw error;
+    if((data || []).length !== ids.length) throw new Error('stato non aggiornato');
+    contLista.forEach(d=>{ if(ids.includes(d.id)) Object.assign(d, campi); });
+    contRicordaElenco();
+  }
+  async function contPrendiFile(d){
+    if(contFile.has(d.id)) return contFile.get(d.id);
+    const { data, error } = await sb.storage.from(CONT_CASSETTA).download(d.percorso);
+    if(error) throw error;
+    const b = new Blob([data], { type: d.tipo });
+    contFile.set(d.id, b);
+    return b;
+  }
+  function contNomiUnici(docs){
+    const usati = {};
+    return docs.map(d=>{
+      const n = d.nome_file.replace(/[\/\\:*?"<>|]/g, '-'), k = n.toLowerCase();
+      usati[k] = (usati[k] || 0) + 1;
+      return usati[k] === 1 ? n : n.replace(/(\.[^.]+)?$/, ` (${usati[k]})$1`);
+    });
+  }
+  function contAvvisoErrore(dove, e){
+    if(navigator.onLine) segnalaErrore('contabilità: ' + dove, e);
+    showToast(navigator.onLine ? 'Non riuscito: riprova tra poco' : 'Serve la connessione per questa operazione');
+  }
+
+  // ---------- Libro dell'anno: contiene già i mesi, quindi i mensili non servono più ----------
+  async function contProponiPulizia(anno){
+    if(anno >= new Date().getFullYear()) return; // anno non finito: il libro non è ancora completo
+    const mensili = contLista.filter(d=>d.categoria==='corrispettivi' && d.anno===anno && d.mese!=null);
+    if(!mensili.length) return;
+    const ok = await askConfirm(`Togliere i mensili del ${anno}?`,
+      `Il libro ${anno} contiene già tutti i mesi. Elimino ${mensili.length===1 ? 'il corrispettivo mensile salvato' : 'i ' + mensili.length + ' corrispettivi mensili salvati'} in Contabilità? I dati delle corse non cambiano.`, 'Elimina', 'Tieni');
+    if(!ok) return;
+    try{ await contElimina(mensili); showToast('Mensili eliminati, resta il libro'); }
+    catch(e){ contAvvisoErrore('pulizia mensili', e); }
+  }
+
+  // Chiamata quando si crea il PDF di un mese (o il libro) nei Corrispettivi: finisce da solo in "Da inviare".
+  async function contDaGestionale(anno, mese, blob, nomeFile){
+    contPreparaUtente();
+    if(!contDisponibile()) return;
+    try{
+      if(!contCaricati && !(await contCarica())) throw new Error('elenco non disponibile');
+      const categoria = mese==null ? 'libro' : 'corrispettivi';
+      const uguali = contLista.filter(d=>d.categoria===categoria && d.anno===anno && d.mese===mese);
+      const periodo = (mese==null ? '' : contMaiuscola(MESI_FULL[mese]) + ' ') + anno;
+      if(uguali.some(d=>d.stato!=='da_inviare')){
+        const ok = await askConfirm('Già inviato', `${mese==null ? 'Il libro' : 'Il corrispettivo di'} ${periodo} risulta già inviato. Metto anche questa nuova versione tra i documenti da inviare?`, 'Sì, aggiungi', 'No');
+        if(!ok) return;
+      }
+      await contSalvaFile(blob, { categoria, anno, mese, stato:'da_inviare', nome_file:nomeFile, titolo:`${contNomeCat(categoria)} ${periodo}` });
+      await contElimina(uguali.filter(d=>d.stato==='da_inviare')); // la versione vecchia non ancora inviata lascia il posto alla nuova
+      showToast('Messo in Contabilità, da inviare');
+      if(mese==null) await contProponiPulizia(anno);
+    }catch(e){
+      if(navigator.onLine) segnalaErrore('contabilità: dal gestionale', e);
+      showToast('PDF creato, ma non salvato in Contabilità');
+    }
+  }
+
+  // ---------- Avviso in Oggi ----------
+  // Il conto parte dalla fine del mese a cui si riferisce il documento; se non ha un mese, da quando è stato caricato.
+  function contInRitardo(d, adesso){
+    if(d.stato !== 'da_inviare') return false;
+    const c = new Date(d.creato_il);
+    const da = d.mese!=null ? new Date(d.anno, d.mese + 1, 1) : new Date(c.getFullYear(), c.getMonth(), c.getDate());
+    return (adesso || new Date()) >= new Date(da.getFullYear(), da.getMonth() + CONT_MESI_AVVISO, da.getDate());
+  }
+  function renderContabilitaAlert(container){
+    contPreparaUtente();
+    if(!contDisponibile()) return;
+    const posto = document.createElement('div');
+    container.appendChild(posto);
+    const disegna = ()=>{
+      const tardi = contLista.filter(d=>contInRitardo(d));
+      if(!tardi.length){ posto.innerHTML = ''; return; }
+      posto.innerHTML = `<div class="alert-banner urgente" role="button" tabindex="0">
+        <div class="alert-icon">⚠</div>
+        <div class="alert-text"><div class="alert-title">${tardi.length===1 ? 'Un documento non ancora inviato' : tardi.length + ' documenti non ancora inviati'}</div>
+        <div class="alert-lines">${tardi.slice(0,3).map(d=>escapeHtml(d.titolo)).join('<br>')}${tardi.length>3 ? `<br>e altri ${tardi.length-3}` : ''}</div></div></div>`;
+      posto.firstElementChild.addEventListener('click', ()=>{ contVista='da_inviare'; contCartella=null; goToTab('contabilita'); });
+    };
+    disegna();
+    if(!contCaricati && !contErrore) contCarica().then(ok=>{ if(ok && posto.isConnected) disegna(); });
+  }
+
+  // ---------- Schermata ----------
+  function contRiga(d, conSpunta){
+    const el = document.createElement('div'); el.className = 'cont-riga';
+    const sotto = d.stato==='inviato' ? `Inviato il ${contData(d.inviato_il)}` : d.stato==='archivio' ? 'Solo da conservare' : `${contNomeCat(d.categoria)} · ${contPeriodo(d)}`;
+    el.innerHTML = `${conSpunta ? `<label class="cont-spunta"><input type="checkbox" ${contEsclusi.has(d.id) ? '' : 'checked'} aria-label="Includi nell'invio"></label>` : ''}
+      <button type="button" class="cont-apri"><span class="cont-testo"><b>${escapeHtml(d.titolo)}</b><span>${escapeHtml(sotto)} · ${contPeso(d.dimensione)}</span>${conSpunta && contInRitardo(d) ? '<em>In ritardo</em>' : ''}</span><span class="cont-freccia">›</span></button>`;
+    el.querySelector('.cont-apri').addEventListener('click', ()=> contApriDettaglio(d));
+    return el;
+  }
+
+  function renderContabilita(container){
+    contPreparaUtente();
+    if(!contDisponibile()){
+      container.innerHTML = '<div class="card"><h2>Contabilità</h2><div class="empty-state">Accedi con il tuo account per usare questa sezione.</div></div>';
+      return;
+    }
+    if(!contCaricati && !contInCorso && !contErrore) contCarica().then(()=>{ if(activeTab==='contabilita') renderMain(); });
+    const daInviare = contLista.filter(d=>d.stato==='da_inviare').sort((a,b)=> a.anno-b.anno || (a.mese==null?12:a.mese)-(b.mese==null?12:b.mese));
+    const messi = contLista.filter(d=>d.stato!=='da_inviare');
+
+    const scelta = document.createElement('div'); scelta.className = 'regime-toggle';
+    scelta.innerHTML = `<button type="button" data-v="da_inviare">Da inviare${daInviare.length ? ` (${daInviare.length})` : ''}</button><button type="button" data-v="inviati">Inviati</button>`;
+    scelta.querySelectorAll('button').forEach(b=>{
+      b.classList.toggle('active', b.dataset.v===contVista);
+      b.addEventListener('click', ()=>{ contVista = b.dataset.v; contCartella = null; renderMain(); });
+    });
+    container.appendChild(scelta);
+
+    if(contErrore){
+      const a = document.createElement('div'); a.className = 'card';
+      a.innerHTML = '<div class="subnote" style="margin:0 0 10px;">Elenco non aggiornato: il cloud non risponde.</div><button class="save-btn secondary">Riprova</button>';
+      a.querySelector('button').addEventListener('click', ()=>{ contErrore = false; renderMain(); });
+      container.appendChild(a);
+    }
+
+    if(contVista==='da_inviare') contDisegnaDaInviare(container, daInviare);
+    else if(contCartella==null) contDisegnaCartelle(container, messi, daInviare);
+    else contDisegnaCartella(container, contCartella, messi, daInviare);
+  }
+
+  function contDisegnaDaInviare(container, docs){
+    const card = document.createElement('div'); card.className = 'card';
+    card.innerHTML = '<h2>Da inviare</h2><div class="cont-lista"></div>';
+    const lista = card.querySelector('.cont-lista');
+    if(!docs.length) lista.innerHTML = `<div class="empty-state">${contCaricati ? 'Non c\'è niente da inviare.' : contErrore ? 'Elenco non disponibile.' : 'Carico l\'elenco…'}</div><div class="subnote">I corrispettivi arrivano qui da soli quando crei il PDF.</div>`;
+    const invia = document.createElement('button'); invia.className = 'save-btn'; invia.style.marginTop = '12px';
+    const scelti = ()=> docs.filter(d=>!contEsclusi.has(d.id));
+    const scrivi = ()=>{ const n = scelti().length; invia.textContent = n ? (n===1 ? 'Invia 1 documento' : `Invia ${n} documenti`) : 'Nessun documento scelto'; invia.disabled = !n; };
+    docs.forEach(d=>{
+      const r = contRiga(d, true);
+      r.querySelector('input').addEventListener('change', e=>{ if(e.target.checked) contEsclusi.delete(d.id); else contEsclusi.add(d.id); scrivi(); });
+      lista.appendChild(r);
+    });
+    if(docs.length){ scrivi(); invia.addEventListener('click', ()=> contInvia(scelti(), invia, scrivi)); card.appendChild(invia); }
+    container.appendChild(card);
+
+    const agg = document.createElement('button'); agg.className = 'save-btn secondary'; agg.textContent = '+ Aggiungi documenti';
+    agg.addEventListener('click', contApriAggiungi);
+    container.appendChild(agg);
+  }
+
+  function contDisegnaCartelle(container, messi, daInviare){
+    const card = document.createElement('div'); card.className = 'card';
+    card.innerHTML = '<h2>Cartelle</h2><div class="cont-lista"></div>';
+    const lista = card.querySelector('.cont-lista');
+    const annoOra = new Date().getFullYear();
+    const anni = Array.from(new Set(messi.map(d=>d.anno).concat(annoOra))).sort((a,b)=>b-a);
+    anni.forEach(anno=>{
+      const n = messi.filter(d=>d.anno===anno).length, manca = daInviare.filter(d=>d.anno===anno).length;
+      const stato = manca ? `${manca} ancora da inviare` : anno>=annoOra ? 'In corso' : 'Tutto inviato ✓';
+      const el = document.createElement('div'); el.className = 'cont-riga';
+      el.innerHTML = `<button type="button" class="cont-apri"><svg class="cont-cartella" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span class="cont-testo"><b>Contabilità ${anno}</b><span>${n===1 ? '1 documento' : n + ' documenti'} · ${stato}</span></span><span class="cont-freccia">›</span></button>`;
+      el.querySelector('button').addEventListener('click', ()=>{ contCartella = anno; renderMain(); });
+      lista.appendChild(el);
+    });
+    container.appendChild(card);
+  }
+
+  function contDisegnaCartella(container, anno, messi, daInviare){
+    const docs = messi.filter(d=>d.anno===anno);
+    const indietro = document.createElement('button'); indietro.type = 'button'; indietro.className = 'cont-indietro'; indietro.textContent = '‹ Cartelle';
+    indietro.addEventListener('click', ()=>{ contCartella = null; renderMain(); });
+    container.appendChild(indietro);
+    const card = document.createElement('div'); card.className = 'card';
+    card.innerHTML = `<h2>Contabilità ${anno}</h2>`;
+    if(!docs.length) card.insertAdjacentHTML('beforeend', '<div class="empty-state">Cartella ancora vuota.</div>');
+    CONT_CAT.forEach(([k, nome])=>{
+      const gruppo = docs.filter(d=>d.categoria===k).sort((a,b)=>(a.mese==null?-1:a.mese)-(b.mese==null?-1:b.mese));
+      if(!gruppo.length) return;
+      card.insertAdjacentHTML('beforeend', `<div class="cont-gruppo">${nome}</div>`);
+      gruppo.forEach(d=> card.appendChild(contRiga(d, false)));
+    });
+    container.appendChild(card);
+    const manca = daInviare.filter(d=>d.anno===anno).length;
+    if(manca) card.insertAdjacentHTML('beforeend', `<div class="subnote">${manca===1 ? 'Un documento' : manca + ' documenti'} del ${anno} ${manca===1 ? 'è' : 'sono'} ancora da inviare.</div>`);
+    if(docs.length){
+      const z = document.createElement('button'); z.className = 'save-btn secondary'; z.textContent = 'Scarica tutta la cartella';
+      z.addEventListener('click', ()=> contScaricaCartella(anno, docs, z));
+      container.appendChild(z);
+    }
+  }
+
+  async function contScaricaCartella(anno, docs, btn){
+    const testo = btn.textContent;
+    btn.disabled = true; btn.textContent = 'Preparo la cartella…';
+    try{
+      if(typeof JSZip==='undefined') await window.caricaLibrerie();
+      if(typeof JSZip==='undefined') throw new Error('libreria zip non caricata');
+      const zip = new JSZip(), radice = zip.folder(`Contabilità ${anno}`);
+      for(const [k, nome] of CONT_CAT){
+        const gruppo = docs.filter(d=>d.categoria===k); if(!gruppo.length) continue;
+        const nomi = contNomiUnici(gruppo), dir = radice.folder(nome);
+        for(let i=0; i<gruppo.length; i++) dir.file(nomi[i], await (await contPrendiFile(gruppo[i])).arrayBuffer());
+      }
+      const blob = await zip.generateAsync({ type:'blob' });
+      clearBackupTempBlocks();
+      offerFileDownload(btn, blob, `Contabilità ${anno}.zip`, 'application/zip', 'Scarica il file ZIP');
+      btn.textContent = 'Cartella pronta: salvala qui sotto';
+    }catch(e){ contAvvisoErrore('scarica cartella', e); btn.textContent = testo; }
+    btn.disabled = false;
+  }
+
+  // Invio: prepara i file e apre il foglio di condivisione (Mail, Gmail…) con gli allegati già dentro.
+  // Se annulli, resta tutto in "Da inviare". Se la preparazione dura troppo, iPhone vuole un secondo tocco.
+  async function contInvia(docs, btn, ripristina){
+    if(!docs.length || btn.disabled) return;
+    btn.disabled = true; btn.textContent = 'Preparo i file…';
+    let fatto = false;
+    try{
+      const blobs = await Promise.all(docs.map(contPrendiFile));
+      const nomi = contNomiUnici(docs);
+      const files = docs.map((d,i)=> new File([blobs[i]], nomi[i], { type: d.tipo }));
+      if(!(navigator.canShare && navigator.canShare({ files }))){
+        showToast('Da questo dispositivo non posso allegare: apri il documento e invialo a mano');
+      } else {
+        const oggetto = docs.length===1 ? docs[0].titolo : 'Documenti contabilità';
+        await navigator.share({ files, title: oggetto, text: 'Buongiorno, invio i documenti in allegato.\n\nCordiali saluti' });
+        fatto = true;
+      }
+    }catch(e){
+      if(e && e.name==='NotAllowedError'){ btn.disabled = false; btn.textContent = 'Pronti: tocca ancora per inviare'; return; }
+      if(!(e && e.name==='AbortError')) contAvvisoErrore('invio', e);
+    }
+    if(fatto){
+      try{ await contCambiaStato(docs, 'inviato'); showToast(docs.length===1 ? 'Spostato tra gli inviati' : 'Spostati tra gli inviati'); }
+      catch(e){ contAvvisoErrore('segna inviati', e); }
+      document.getElementById('overlayDocDettaglio').classList.remove('show');
+      if(activeTab==='contabilita') renderMain();
+      return;
+    }
+    btn.disabled = false; ripristina();
+  }
+
+  // ---------- Foglio: dettaglio di un documento ----------
+  const overlayDocDett = document.getElementById('overlayDocDettaglio');
+  const chiudiDocDett = ()=> overlayDocDett.classList.remove('show');
+  let contDettUrl = null;
+  document.getElementById('closeDocDett').addEventListener('click', chiudiDocDett);
+  overlayDocDett.addEventListener('click', e=>{ if(e.target===overlayDocDett) chiudiDocDett(); });
+  function contApriDettaglio(d){
+    const corpo = document.getElementById('docDettCorpo');
+    document.getElementById('docDettTitolo').textContent = d.titolo;
+    corpo.dataset.id = d.id;
+    corpo.innerHTML = `<div class="kv-row"><span class="k">Tipo</span><span class="v">${contNomeCat(d.categoria)}</span></div>
+      <div class="kv-row"><span class="k">Periodo</span><span class="v">${contPeriodo(d)}</span></div>
+      <div class="kv-row"><span class="k">Stato</span><span class="v">${d.stato==='inviato' ? 'Inviato il ' + contData(d.inviato_il) : d.stato==='archivio' ? 'Solo da conservare' : 'Da inviare'}</span></div>
+      <a class="save-btn cont-link" data-a="apri" aria-disabled="true">Preparo il file…</a>
+      <button class="save-btn secondary" data-a="invia">${d.stato==='inviato' ? 'Invia di nuovo' : 'Invia'}</button>
+      <button class="save-btn secondary" data-a="stato">${d.stato==='da_inviare' ? 'Segna come già inviato' : 'Rimetti tra quelli da inviare'}</button>
+      <button class="cont-elimina" data-a="elimina">Elimina documento</button>`;
+    const q = a=> corpo.querySelector(`[data-a="${a}"]`);
+    q('invia').addEventListener('click', e=>{ const b = e.currentTarget, t = d.stato==='inviato' ? 'Invia di nuovo' : 'Invia'; contInvia([d], b, ()=>{ b.textContent = t; }); });
+    q('stato').addEventListener('click', async e=>{
+      const b = e.currentTarget; b.disabled = true;
+      try{ await contCambiaStato([d], d.stato==='da_inviare' ? 'inviato' : 'da_inviare'); chiudiDocDett(); renderMain(); }
+      catch(err){ contAvvisoErrore('cambia stato', err); b.disabled = false; }
+    });
+    q('elimina').addEventListener('click', async ()=>{
+      if(!await askConfirm('Eliminare il documento?', `"${d.titolo}" viene eliminato dal cloud e non si può recuperare.`, 'Elimina')) return;
+      try{ await contElimina([d]); chiudiDocDett(); showToast('Documento eliminato'); renderMain(); }
+      catch(err){ contAvvisoErrore('elimina', err); }
+    });
+    overlayDocDett.classList.add('show');
+    const link = q('apri');
+    contPrendiFile(d).then(b=>{
+      if(corpo.dataset.id !== d.id) return;
+      if(contDettUrl) URL.revokeObjectURL(contDettUrl);
+      contDettUrl = URL.createObjectURL(b);
+      link.href = contDettUrl; link.target = '_blank'; link.rel = 'noopener'; link.removeAttribute('aria-disabled'); link.textContent = 'Apri il documento';
+    }).catch(e=>{ if(corpo.dataset.id === d.id) link.textContent = navigator.onLine ? 'File non disponibile' : 'Serve la connessione per aprirlo'; if(navigator.onLine) segnalaErrore('contabilità: apri', e); });
+  }
+
+  // ---------- Foglio: aggiungi documenti ----------
+  const overlayDocAgg = document.getElementById('overlayDocAggiungi');
+  let contAggCat = 'nexi', contAggInvia = true, contAggFile = [];
+  const chiudiDocAgg = ()=> overlayDocAgg.classList.remove('show');
+  document.getElementById('closeDocAgg').addEventListener('click', chiudiDocAgg);
+  overlayDocAgg.addEventListener('click', e=>{ if(e.target===overlayDocAgg) chiudiDocAgg(); });
+  function contScegliCat(k){
+    contAggCat = k;
+    document.querySelectorAll('#docAggCat .chip').forEach(c=> c.classList.toggle('active', c.dataset.cat===k));
+    contScegliInvio(CONT_CAT.find(c=>c[0]===k)[2]);
+    // Le categorie che non vanno a mese partono senza mese
+    const conMese = ['corrispettivi','nexi','amex'].includes(k), m = new Date(); m.setDate(1); m.setMonth(m.getMonth()-1);
+    document.getElementById('docAggMese').value = conMese ? String(m.getMonth()) : '';
+    document.getElementById('docAggAnno').value = String(conMese || k==='libro' ? m.getFullYear() : new Date().getFullYear());
+  }
+  function contScegliInvio(v){
+    contAggInvia = v;
+    document.querySelectorAll('#docAggInvio button').forEach(b=> b.classList.toggle('active', (b.dataset.v==='si')===v));
+  }
+  function contMostraScelti(){
+    document.getElementById('docAggScelti').textContent = !contAggFile.length ? 'PDF, Excel, CSV o foto, fino a 20 MB'
+      : contAggFile.length===1 ? contAggFile[0].name : contAggFile.length + ' file scelti';
+  }
+  document.getElementById('docAggCat').innerHTML = CONT_CAT.map(([k, n])=>`<div class="chip chip-sm" data-cat="${k}">${n}</div>`).join('');
+  document.querySelectorAll('#docAggCat .chip').forEach(c=> c.addEventListener('click', ()=> contScegliCat(c.dataset.cat)));
+  document.querySelectorAll('#docAggInvio button').forEach(b=> b.addEventListener('click', ()=> contScegliInvio(b.dataset.v==='si')));
+  document.getElementById('docAggMese').innerHTML = '<option value="">Nessun mese</option>' + MESI_FULL.map((m,i)=>`<option value="${i}">${contMaiuscola(m)}</option>`).join('');
+  document.getElementById('docAggFile').addEventListener('change', e=>{
+    const tutti = Array.from(e.target.files || []); e.target.value = '';
+    contAggFile = tutti.filter(f=> CONT_TIPI[contEst(f.name)] && f.size > 0 && f.size <= CONT_MAX);
+    if(contAggFile.length < tutti.length) showToast('Alcuni file non vanno bene: tipo non ammesso o oltre 20 MB');
+    contMostraScelti();
+  });
+  function contApriAggiungi(){
+    const ora = new Date().getFullYear();
+    document.getElementById('docAggAnno').innerHTML = Array.from({ length: 8 }, (_,i)=> ora + 1 - i).map(a=>`<option value="${a}">${a}</option>`).join('');
+    contAggFile = []; contMostraScelti();
+    document.getElementById('docAggNome').value = '';
+    contScegliCat('nexi');
+    overlayDocAgg.classList.add('show');
+  }
+  document.getElementById('docAggSalva').addEventListener('click', async e=>{
+    const btn = e.currentTarget;
+    if(!contAggFile.length){ showToast('Scegli prima il file'); return; }
+    const nome = document.getElementById('docAggNome').value.trim();
+    const anno = +document.getElementById('docAggAnno').value, mv = document.getElementById('docAggMese').value, mese = mv==='' ? null : +mv;
+    const cat = contAggCat, stato = contAggInvia ? 'da_inviare' : 'archivio', file = contAggFile.slice();
+    const base = f=> f.name.replace(/\.[^.]+$/, '') || f.name;
+    btn.disabled = true;
+    let salvati = 0;
+    try{
+      for(const f of file){
+        btn.textContent = file.length>1 ? `Carico ${salvati+1} di ${file.length}…` : 'Carico…';
+        const titolo = file.length>1 ? (nome ? `${nome} ${salvati+1}` : base(f)) : nome || (cat==='altro' ? base(f) : `${contNomeCat(cat)} ${contPeriodo({ anno, mese })}`);
+        await contSalvaFile(f, { categoria:cat, anno, mese, stato, titolo, nome_file:f.name });
+        contAggFile = contAggFile.filter(x=>x!==f); salvati++; // se si interrompe, riprovando non ricarico quelli già salvati
+      }
+      chiudiDocAgg();
+      showToast(salvati===1 ? 'Documento salvato' : salvati + ' documenti salvati');
+      if(stato==='archivio'){ contVista = 'inviati'; contCartella = anno; } else contVista = 'da_inviare';
+      if(cat==='libro') await contProponiPulizia(anno);
+    }catch(err){ contAvvisoErrore('carica file', err); contMostraScelti(); }
+    btn.disabled = false; btn.textContent = 'Salva';
+    if(activeTab==='contabilita') renderMain();
+  });

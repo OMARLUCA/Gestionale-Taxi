@@ -3,6 +3,7 @@ stile/01-base.css
 stile/02-riconciliazione.css
 stile/03-vestito-apple.css
 stile/04-misure-compatte.css
+stile/05-contabilita.css
 01-librerie.html
 02-schermate.html
 js/01-avvio-e-memoria.js
@@ -25,6 +26,7 @@ js/17-eventi-scheda.js
 js/18-schermata-principale-e-fogli.js
 js/19-impostazioni-foglio.js
 js/20-backup.js
+js/23-contabilita.js
 js/21-partenza.js
 js/22-riconciliazione-carte.js
 03-coda.html
