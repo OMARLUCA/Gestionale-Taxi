@@ -32,6 +32,7 @@
     const dayKey = `${mkey}-${pad(giorno)}`;
     const d = ensureDay(dayKey);
     d.entries.push({
+      ...(r.fattura ? { fattura:true } : {}),
       id: uid(), kind:'spesa', tipo:'spesa',
       sottocategoria: r.sottocategoria, metodo: r.metodo, importo: r.importo,
       time: '12:00', nota: 'Spesa ricorrente',

@@ -66,6 +66,10 @@
     return { data: dayKeyVista, ora: isSameDay(viewDate,new Date()) ? oraReale : '' };
   }
 
+  // "Ho la fattura" serve solo alle spese; al carburante no, perché si scarica solo se pagato con carta.
+  function aggiornaRigaFattura(){
+    document.getElementById('fatturaRow').style.display = formKind==='spesa' && formAltroCat!=='carburante' ? 'block' : 'none';
+  }
   function openEntrySheet(existingEntry, defaultKind){
     editingEntryId = existingEntry ? existingEntry.id : null;
     document.querySelector('#overlay .sheet-head h3').textContent = editingEntryId ? 'Modifica voce' : 'Aggiungi voce';
@@ -97,6 +101,8 @@
     document.getElementById('tipoChips').style.display = formKind==='entrata' ? 'flex' : 'none';
     document.getElementById('altroCatRow').style.display = formKind==='spesa' ? 'block' : 'none';
 
+    document.getElementById('fatturaCheck').checked = !!(existingEntry && existingEntry.fattura);
+    aggiornaRigaFattura();
     // Riquadro spesa ricorrente: solo per le spese.
     document.getElementById('ricorrenteRow').style.display = formKind==='spesa' ? 'block' : 'none';
     formLinkedRicorrenzaId = (existingEntry && existingEntry.ricorrenzaId) ? existingEntry.ricorrenzaId : null;
@@ -233,12 +239,13 @@
       document.getElementById('tipoChips').style.display = formKind==='entrata' ? 'flex' : 'none';
       document.getElementById('altroCatRow').style.display = formKind==='spesa' ? 'block' : 'none';
       document.getElementById('ricorrenteRow').style.display = formKind==='spesa' ? 'block' : 'none';
+      aggiornaRigaFattura();
     });
   });
   document.querySelectorAll('#tipoChips .chip').forEach(chip=>{
     chip.addEventListener('click', ()=>{ formTipo = chip.dataset.tipo; document.querySelectorAll('#tipoChips .chip').forEach(c=>c.classList.toggle('active', c===chip)); });
   });
-  document.getElementById('altroCatSelect').addEventListener('change', (e)=>{ formAltroCat = e.target.value; });
+  document.getElementById('altroCatSelect').addEventListener('change', (e)=>{ formAltroCat = e.target.value; aggiornaRigaFattura(); });
   document.querySelectorAll('#metodoChips .chip').forEach(chip=>{
     chip.addEventListener('click', ()=>{ formMetodo = chip.dataset.metodo; document.querySelectorAll('#metodoChips .chip').forEach(c=>c.classList.toggle('active', c===chip)); });
   });
@@ -289,6 +296,7 @@
       nota: document.getElementById('noteInput').value.trim()
     };
     if(formKind==='spesa'){
+      if(formAltroCat!=='carburante' && document.getElementById('fatturaCheck').checked) payload.fattura = true;
       if(formLinkedRicorrenzaId){
         payload.ricorrenzaId = formLinkedRicorrenzaId;
       } else if(document.getElementById('ricorrenteCheck').checked){
@@ -298,7 +306,7 @@
         if(!state.speseRicorrenti) state.speseRicorrenti = [];
         state.speseRicorrenti.push({
           id: rid, sottocategoria: formAltroCat, metodo: formMetodo, importo: amt,
-          giorno, attiva: true, meseInizio, meseUltimaGenerazione: meseInizio, createdAt: Date.now()
+          giorno, attiva: true, fattura: !!payload.fattura, meseInizio, meseUltimaGenerazione: meseInizio, createdAt: Date.now()
         });
         payload.ricorrenzaId = rid;
       }

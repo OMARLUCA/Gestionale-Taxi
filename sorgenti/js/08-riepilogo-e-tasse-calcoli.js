@@ -8,7 +8,7 @@
     const byMetodoEntrataCount = {}; METODI.forEach(m=>byMetodoEntrataCount[m]=0);
     const byCategoria = {};
     const byCategoriaCount = {};
-    let carburanteReale=0, carburanteCartaReale=0, altreSpese=0, lavaggiContanti=0, entrate=0, speseTot=0;
+    let carburanteReale=0, carburanteCartaReale=0, altreSpese=0, altreNonTracciate=0, entrate=0, speseTot=0;
     const appPerRadio = {};
     for(const [key, day] of Object.entries(state.days)){
       if(!key.startsWith(prefix)) continue;
@@ -26,11 +26,11 @@
           byCategoria[cat] = (byCategoria[cat]||0) + e.importo;
           byCategoriaCount[cat] = (byCategoriaCount[cat]||0) + 1;
           if(cat==='carburante'){ carburanteReale += e.importo; if(e.metodo==='carta') carburanteCartaReale += e.importo; }
-          else { altreSpese += e.importo; if(cat==='lavaggi' && e.metodo==='contanti') lavaggiContanti += e.importo; }
+          else { altreSpese += e.importo; if(!e.fattura && e.metodo && state.settings.tracciato[e.metodo]===false) altreNonTracciate += e.importo; }
         }
       }
     }
-    return { km, mins, byTipo, byTipoCount, byMetodoEntrata, byMetodoEntrataCount, byCategoria, byCategoriaCount, carburanteReale, carburanteCartaReale, altreSpese, lavaggiContanti, entrate, speseTot, appPerRadio };
+    return { km, mins, byTipo, byTipoCount, byMetodoEntrata, byMetodoEntrataCount, byCategoria, byCategoriaCount, carburanteReale, carburanteCartaReale, altreSpese, altreNonTracciate, entrate, speseTot, appPerRadio };
   }
 
   function aggregateRange(fromKey, toKey){
@@ -180,8 +180,10 @@
       carburanteReale: agg.carburanteReale,
       carburanteCartaReale: agg.carburanteCartaReale,
       coefficiente, carburanteDichiarato,
-      // I lavaggi pagati in contanti non sono documentati: restano nel Riepilogo ma non si scaricano in Tasse.
-      altreSpese: agg.altreSpese - agg.lavaggiContanti
+      // Con la fattura (o un altro documento) una spesa si scarica sempre, comunque sia stata pagata.
+      // Senza, vale la stessa regola degli incassi: solo se il metodo è tra quelli tracciati (Impostazioni).
+      // Il carburante fa eccezione: si scarica solo se pagato con carta, anche con la fattura.
+      altreSpese: agg.altreSpese - agg.altreNonTracciate
     };
   }
 
