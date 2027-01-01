@@ -250,7 +250,14 @@
       let rows = '';
       if(ts.credito>0) rows += `<div class="kv-row"><span class="k">− Credito ${year-1}</span><span class="v">${fmtMoney(ts.credito)} €</span></div>`;
       if(ts.accontiVersati>0) rows += `<div class="kv-row"><span class="k">− Acconti già versati nel ${year}</span><span class="v">${fmtMoney(ts.accontiVersati)} €</span></div>`;
-      rows += `<div class="kv-row total"><span class="k">Da versare al saldo</span><span class="v">${fmtMoney(o.totaleNetto)} €</span></div>`;
+      // Se ho già versato più del dovuto, mostro il credito a mio favore invece di un semplice zero.
+      const differenza = o.totale - ts.credito - ts.accontiVersati;
+      if(differenza < -0.005){
+        rows += `<div class="kv-row total"><span class="k">Credito a tuo favore</span><span class="v" style="color:var(--green)">${fmtMoney(-differenza)} €</span></div>
+          <div class="subnote">Hai già versato più del dovuto stimato: al saldo non paghi niente e il credito si usa per gli acconti o le tasse successive.</div>`;
+      } else {
+        rows += `<div class="kv-row total"><span class="k">Da versare al saldo</span><span class="v">${fmtMoney(o.totaleNetto)} €</span></div>`;
+      }
       return rows;
     }
 
