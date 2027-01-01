@@ -181,6 +181,24 @@
     try{ for(const d of manca){ if(activeTab!=='contabilita') break; await contPrendiFile(d); } }catch(e){}
     contPreparo = false;
   }
+  // Doppioni: confronto il contenuto vero (solo con i documenti che hanno lo stesso peso, quindi è veloce);
+  // se il contenuto è diverso ma il nome del file è lo stesso lo segnalo comunque.
+  async function contTrovaDoppioni(files){
+    const uguali = new Map(), visti = [];
+    const stessi = async (a,b)=>{ const x = new Uint8Array(await a.arrayBuffer()), y = new Uint8Array(await b.arrayBuffer()); return x.length===y.length && x.every((v,i)=> v===y[i]); };
+    for(const f of files){
+      let trovato = null;
+      for(const d of contLista.filter(d=> +d.dimensione===f.size)) if(await stessi(f, await contPrendiFile(d))){ trovato = `"${f.name}" c'è già, si chiama "${d.titolo}" (Contabilità ${d.anno})`; break; }
+      if(!trovato) for(const v of visti) if(v.size===f.size && await stessi(f, v)){ trovato = `"${f.name}" è uguale a "${v.name}"`; break; }
+      if(!trovato){
+        const d = contLista.find(d=> d.nome_file.toLowerCase()===f.name.toLowerCase());
+        if(d) trovato = `"${f.name}": c'è già un file con questo nome, ma il contenuto è diverso`;
+      }
+      if(trovato) uguali.set(f, trovato);
+      visti.push(f);
+    }
+    return uguali;
+  }
   function contNomiUnici(docs){
     const usati = {};
     return docs.map(d=>{
@@ -506,7 +524,7 @@
 
   // ---------- Foglio: aggiungi documenti ----------
   const overlayDocAgg = document.getElementById('overlayDocAggiungi');
-  let contAggCat = 'nexi', contAggInvia = true, contAggFile = [];
+  let contAggCat = 'nexi', contAggInvia = true, contAggFile = [], contAggUsato = false;
   const chiudiDocAgg = ()=> overlayDocAgg.classList.remove('show');
   document.getElementById('closeDocAgg').addEventListener('click', chiudiDocAgg);
   overlayDocAgg.addEventListener('click', e=>{ if(e.target===overlayDocAgg) chiudiDocAgg(); });
@@ -533,12 +551,12 @@
   document.querySelectorAll('#docAggCat .chip').forEach(c=> c.addEventListener('click', ()=>{ contScegliCat(c.dataset.cat); contPeriodoDalFile(); }));
   document.querySelectorAll('#docAggInvio button').forEach(b=> b.addEventListener('click', ()=> contScegliInvio(b.dataset.v==='si')));
   document.getElementById('docAggMese').innerHTML = '<option value="">Nessun mese</option>' + MESI_FULL.map((m,i)=>`<option value="${i}">${contMaiuscola(m)}</option>`).join('');
-  document.getElementById('docAggFile').addEventListener('change', e=>{
+  ['docAggFile','docAggFoto'].forEach(id=> document.getElementById(id).addEventListener('change', e=>{
     const tutti = Array.from(e.target.files || []); e.target.value = '';
     contAggFile = tutti.filter(f=> CONT_TIPI[contEst(f.name)] && f.size > 0 && f.size <= CONT_MAX);
     if(contAggFile.length < tutti.length) showToast('Alcuni file non vanno bene: tipo non ammesso o oltre 20 MB');
     contMostraScelti(); contPeriodoDalFile();
-  });
+  }));
   // Con un solo file scelto riempio mese e anno dal nome: si vedono e si possono correggere prima di salvare.
   function contPeriodoDalFile(){
     if(contAggFile.length !== 1 || contAggCat==='unico') return; // nell'Unico l'anno del nome è quello di presentazione
@@ -551,7 +569,9 @@
     document.getElementById('docAggAnno').innerHTML = Array.from({ length: 8 }, (_,i)=> ora + 1 - i).map(a=>`<option value="${a}">${a}</option>`).join('');
     contAggFile = []; contMostraScelti();
     document.getElementById('docAggNome').value = '';
-    contScegliCat('nexi');
+    const invio = contAggInvia; // riparto dall'ultimo tipo e dall'ultima scelta fatti
+    contScegliCat(contAggCat);
+    if(contAggUsato) contScegliInvio(invio);
     overlayDocAgg.classList.add('show');
   }
   document.getElementById('docAggSalva').addEventListener('click', async e=>{
@@ -559,19 +579,33 @@
     if(!contAggFile.length){ showToast('Scegli prima il file'); return; }
     const nome = document.getElementById('docAggNome').value.trim();
     const anno = +document.getElementById('docAggAnno').value, mv = document.getElementById('docAggMese').value, mese = mv==='' ? null : +mv;
-    const cat = contAggCat, stato = contAggInvia ? 'da_inviare' : 'archivio', file = contAggFile.slice();
+    const cat = contAggCat, stato = contAggInvia ? 'da_inviare' : 'archivio', quanti = contAggFile.length;
+    let file = contAggFile.slice();
     const base = f=> f.name.replace(/\.[^.]+$/, '') || f.name;
     btn.disabled = true;
     let salvati = 0;
     try{
+      btn.textContent = 'Controllo i doppioni…';
+      if(!contCaricati && !(await contCarica())) throw new Error('elenco non disponibile');
+      const doppi = await contTrovaDoppioni(file);
+      if(doppi.size){
+        const righe = Array.from(doppi.values());
+        const ok = await askConfirm(doppi.size===1 ? 'Documento già presente?' : doppi.size + ' documenti già presenti?',
+          righe.slice(0,4).join('. ') + (righe.length>4 ? ` e altri ${righe.length-4}` : '') + '.', 'Carica lo stesso', 'Salta');
+        if(!ok){
+          file = file.filter(f=> !doppi.has(f)); contAggFile = file.slice(); contMostraScelti();
+          if(!file.length){ btn.disabled = false; btn.textContent = 'Salva'; showToast('Niente da caricare: c\'era già'); return; }
+        }
+      }
+      const piuFile = quanti > 1;
       for(const f of file){
         btn.textContent = file.length>1 ? `Carico ${salvati+1} di ${file.length}…` : 'Carico…';
-        const titolo = file.length>1 ? (nome ? `${nome} ${salvati+1}` : base(f)) : nome || (cat==='altro' ? base(f) : `${contNomeCat(cat)} ${contPeriodo({ anno, mese })}`);
-        const p = file.length>1 && cat!=='unico' ? contPeriodoDaNome(f.name) : {};
+        const titolo = piuFile ? (nome ? `${nome} ${salvati+1}` : base(f)) : nome || (cat==='altro' ? base(f) : `${contNomeCat(cat)} ${contPeriodo({ anno, mese })}`);
+        const p = piuFile && cat!=='unico' ? contPeriodoDaNome(f.name) : {};
         await contSalvaFile(f, { categoria:cat, anno: p.anno===undefined ? anno : p.anno, mese: p.mese===undefined ? mese : p.mese, stato, titolo, nome_file:f.name });
         contAggFile = contAggFile.filter(x=>x!==f); salvati++; // se si interrompe, riprovando non ricarico quelli già salvati
       }
-      chiudiDocAgg();
+      chiudiDocAgg(); contAggUsato = true;
       showToast(salvati===1 ? 'Documento salvato' : salvati + ' documenti salvati');
       if(stato==='archivio'){ contVista = 'inviati'; contCartella = anno; } else contVista = 'da_inviare';
       if(cat==='libro') await contProponiPulizia(anno);

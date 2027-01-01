@@ -26,6 +26,8 @@
   .cont-file b{display:block; font-size:16px; color:var(--amber-ink);}
   .cont-file span{display:block; margin-top:3px; font-size:13px; color:var(--ink-muted); overflow-wrap:anywhere;}
   .cont-file input{position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer;}
+  .cont-foto{position:relative; display:flex !important; align-items:center; justify-content:center; min-height:44px; margin:4px 0 0 !important; font-size:15px !important; text-transform:none !important; letter-spacing:0 !important; color:var(--amber-ink) !important; cursor:pointer; -webkit-user-select:none; user-select:none;}
+  .cont-foto input{position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer;}
   .cont-due{display:grid; grid-template-columns:minmax(0,3fr) minmax(0,2fr); gap:10px;}
   #overlayDocAggiungi .chip-sm{flex:1 1 45%; font-size:14px !important;}
   .cont-sposta{display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:10px; margin-top:10px;}
