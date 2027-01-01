@@ -225,19 +225,14 @@
     // ---- Forma dell'attività (anno per anno) ----
     const cForma = document.createElement('div'); cForma.className='card';
     const fa = ts.forma;
-    const yRecForma = getYearReadonly(`${year}`);
-    cForma.innerHTML = `<h2>Forma dell'attività · ${year}</h2>
-      <div class="regime-toggle forma-toggle">
-        <button data-f="singolo" class="${fa.tipo==='singolo'?'active':''}">Singolo</button>
-        <button data-f="collaboratore" class="${fa.tipo==='collaboratore'?'active':''}">Con collaboratore</button>
-        <button data-f="familiare" class="${fa.tipo==='familiare'?'active':''}">Impresa familiare</button>
-      </div>
-      ${fa.ereditata ? `<div class="subnote">Scelta presa dall'anno precedente: toccane una per fissarla sul ${year}.</div>` : ''}
-      <div id="formaDettagli"></div>`;
+    cForma.innerHTML = `${fa.tipo==='singolo' ? '' : `<h2>${FORMA_NOME[fa.tipo]} · ${year}</h2>`}
+      <div id="formaDettagli"></div>
+      <button type="button" class="forma-cambia">${fa.tipo==='singolo' ? 'Tassista singolo · ' : ''}<b>Cambia</b></button>`;
+    if(fa.tipo === 'singolo') cForma.className = 'forma-riga';
     const det = cForma.querySelector('#formaDettagli');
     const salvaForma = (campi)=>{ const yr = ensureYear(`${year}`); if(!yr.forma) yr.forma = fa.tipo; Object.assign(yr, campi); saveState(); renderMain(); };
     if(fa.tipo === 'singolo'){
-      det.innerHTML = `<div class="subnote">Tutto il reddito è del titolare, che paga solo i propri contributi.</div>`;
+      det.remove();
     } else if(fa.tipo === 'collaboratore'){
       det.innerHTML = `<div class="subnote">Il collaboratore (es. coniuge o parente) lavora sulla stessa macchina nelle tue ore. Il reddito resta tutto tuo, ma paghi anche i suoi contributi INPS.</div>
         <div class="input-row"><label>Rata fissa INPS del collaboratore (ogni 3 mesi)</label><input type="number" inputmode="decimal" step="0.01" id="collabRataInput" value="${fa.collabRata.toFixed(2)}"></div>
@@ -287,9 +282,10 @@
       det.addEventListener('click', e=>{ if(e.target && e.target.id === 'usaMigliore') salvaForma({ quotaFamiliare: minimo.q }); });
       det.querySelector('#famMesiInput').addEventListener('change', e=>{ const v=parseInt(e.target.value,10); if(v>=1&&v<=12) salvaForma({ mesiFamiliare:v }); });
     }
-    cForma.querySelectorAll('.forma-toggle button').forEach(b=> b.addEventListener('click', ()=>{
-      const yr = ensureYear(`${year}`); yr.forma = b.dataset.f; saveState(); renderMain();
-    }));
+    cForma.querySelector('.forma-cambia').addEventListener('click', ()=>{
+      openSettingsSheet();
+      const sez = document.getElementById('formaSection'); if(sez) sez.scrollIntoView({ block:'start' });
+    });
     container.appendChild(cForma);
 
     const c5 = document.createElement('div'); c5.className='card';

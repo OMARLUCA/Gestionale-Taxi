@@ -263,8 +263,39 @@
   document.getElementById('setRadioDaData').addEventListener('change', ()=>{});
   document.querySelectorAll('#radioSection input[data-app]').forEach(cb=> cb.addEventListener('change', renderPctList));
 
+  // Come lavori: singolo, con collaboratore o impresa familiare. Si salva con "Salva impostazioni".
+  let formaScelta = 'singolo';
+  const formaAttuale = ()=> formaAttivita(new Date().getFullYear()).tipo;
+  function mostraForma(){
+    document.querySelectorAll('#setForma button').forEach(b=> b.classList.toggle('active', b.dataset.f===formaScelta));
+    document.getElementById('setFormaSpiega').textContent = {
+      singolo: 'In Tasse vedi solo i tuoi conti.',
+      collaboratore: 'In Tasse vedi i tuoi conti, con in più l\'INPS del collaboratore.',
+      familiare: 'In Tasse vedi la divisione tra te e il familiare, e quanto paga ognuno.'
+    }[formaScelta];
+    const cambia = formaScelta !== formaAttuale();
+    document.getElementById('setFormaDaBox').style.display = cambia && formaAnni().length > 1 ? '' : 'none';
+    const da = parseInt(document.getElementById('setFormaDa').value, 10);
+    document.getElementById('setFormaDaNota').textContent = `Vale dal ${da} in poi, finché non la cambi tu.` + (da > Math.min(...formaAnni()) ? ' Gli anni prima restano com\'erano.' : '');
+  }
+  function apriForma(){
+    formaScelta = formaAttuale();
+    const anni = formaAnni();
+    const sel = document.getElementById('setFormaDa');
+    sel.innerHTML = anni.map(a=> `<option value="${a}">Dal ${a}</option>`).join('');
+    // La prima volta vale da sempre; poi, di norma, dall'anno in corso.
+    sel.value = String(formaMaiScelta() ? anni[anni.length-1] : anni[0]);
+    mostraForma();
+  }
+  function salvaFormaImpostazioni(){
+    if(formaScelta !== formaAttuale()) impostaForma(formaScelta, parseInt(document.getElementById('setFormaDa').value, 10));
+  }
+  document.querySelectorAll('#setForma button').forEach(b=> b.addEventListener('click', ()=>{ formaScelta = b.dataset.f; mostraForma(); }));
+  document.getElementById('setFormaDa').addEventListener('change', mostraForma);
+
   function openSettingsSheet(){
     buildMethodToggles();
+    apriForma();
     document.getElementById('setRadio').value = state.settings.radio || '4040';
     document.getElementById('setRadioDa').value = 'oggi';
     document.getElementById('setRadioDaData').value = dateKey(new Date());

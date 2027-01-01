@@ -253,6 +253,7 @@
     state.settings.franchigiaMediche = parseFloat(document.getElementById('setFranchigia').value) || 0;
     state.settings.detrMedichePerc = parseFloat(document.getElementById('setDetrMed').value) || 0;
     state.settings.addRegionaleAttiva = document.getElementById('setAddRegAttiva').checked;
+    salvaFormaImpostazioni();
     state.settings.addRegionalePerc = parseFloat(document.getElementById('setAddRegPerc').value) || 0;
     state.settings.dirittoCamerale = parseFloat(document.getElementById('setCamerale').value) || 0;
     state.settings.turnoNotturnoManuale = document.getElementById('setTurnoNotturno').checked;

@@ -192,7 +192,12 @@
   function formaAttivita(year){
     let y = year, rec = null, annoScelta = null;
     for(let i = 0; i < 30; i++, y--){ const r = getYearReadonly(`${y}`); if(r && r.forma){ rec = r; annoScelta = y; break; } }
-    const r = rec || {};
+    // Quota e rata del collaboratore restano quelle dell'ultimo anno in cui sono state scritte;
+    // i mesi invece valgono solo per il loro anno (un anno nuovo riparte da 12).
+    const ultimo = campo => { for(let i = 0, a = year; i < 30; i++, a--){ const v = (getYearReadonly(`${a}`)||{})[campo]; if(v != null) return v; } return null; };
+    const proprio = getYearReadonly(`${year}`) || {};
+    const r = { forma: rec && rec.forma, quotaFamiliare: ultimo('quotaFamiliare'), collabRata: ultimo('collabRata'),
+                mesiFamiliare: proprio.mesiFamiliare, mesiCollab: proprio.mesiCollab, collabDeducibile: rec ? rec.collabDeducibile : undefined };
     const quota = Math.min(49, Math.max(0, Number(r.quotaFamiliare != null ? r.quotaFamiliare : 49)));
     return {
       tipo: r.forma || 'singolo',
@@ -203,6 +208,21 @@
       collabDeducibile: r.collabDeducibile !== false,
       ereditata: annoScelta !== null && annoScelta !== year
     };
+  }
+  const FORMA_NOME = { singolo:'Tassista singolo', collaboratore:'Con collaboratore', familiare:'Impresa familiare' };
+  // Anni tra cui scegliere "da quando vale": dal primo anno con dei dati a oggi.
+  function formaAnni(){
+    const ora = new Date().getFullYear();
+    const conDati = Object.keys(state.days).concat(Object.keys(state.years)).map(k=>parseInt(k,10)).filter(a=> a>=2000 && a<=ora);
+    const primo = conDati.length ? Math.min(...conDati) : ora;
+    const anni = []; for(let a = ora; a >= primo; a--) anni.push(a);
+    return anni;
+  }
+  const formaMaiScelta = ()=> !Object.values(state.years).some(y=> y && y.forma);
+  // La scelta vale da quell'anno in poi, senza doverla ripetere; gli anni prima restano com'erano.
+  function impostaForma(tipo, dalAnno){
+    ensureYear(`${dalAnno}`).forma = tipo;
+    Object.keys(state.years).forEach(k=>{ if(Number(k) > dalAnno && state.years[k] && state.years[k].forma) state.years[k].forma = tipo; });
   }
   // Calcolo di una persona nel regime ordinario: INPS (fisso e minimale in proporzione ai mesi),
   // IRPEF a scaglioni, addizionale regionale.

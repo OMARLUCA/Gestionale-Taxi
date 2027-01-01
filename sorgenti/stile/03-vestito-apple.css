@@ -180,6 +180,10 @@
 
   /* Forma dell'attività e simulatore quote impresa familiare */
   .forma-toggle button{font-size:13px;}
+  .forma-cambia{display:block; width:100%; min-height:44px; background:none; border:0; padding:8px 4px; font:inherit; font-size:14px; color:var(--ink-dim, var(--ink)); text-align:center; cursor:pointer;}
+  .forma-cambia b{color:var(--gold, #b8893b);}
+  .forma-cambia:active{opacity:.55;}
+  .forma-riga{margin:0 0 10px;}
   .quota-riga{display:flex; align-items:center; gap:10px; margin:10px 0 6px; font-size:14px;}
   .quota-riga input[type=range]{flex:1; accent-color:var(--gold, #b8893b);}
   .quota-tabella{padding:8px 12px; border-radius:12px; background:rgba(0,0,0,0.03);}
