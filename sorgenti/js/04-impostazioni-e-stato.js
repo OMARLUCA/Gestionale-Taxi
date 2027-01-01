@@ -11,7 +11,7 @@
     inpsFisso: 4611.64,
     inpsMinimale: 18808,
     inpsAliquotaEcc: 24.48,
-    inpsRiduzione35: true,
+    inpsRiduzione35: false,
     franchigiaMediche: 129.11,
     detrMedichePerc: 19,
     dirittoCamerale: 53,

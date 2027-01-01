@@ -204,7 +204,8 @@
 
     // Ordinario: il diritto camerale è un costo deducibile, come le altre spese.
     const baseAnteInps = Math.max(0, dichiarazioneTot - carburanteDichTot - altreSpeseTot - ammortamentoTot - dirittoCamerale);
-    const inpsOrdinario = calcINPS(baseAnteInps, cfgINPS);
+    // La riduzione INPS del 35% esiste solo nel regime forfettario (va chiesta all'INPS): nell'ordinario non si applica mai.
+    const inpsOrdinario = calcINPS(baseAnteInps, Object.assign({}, cfgINPS, { riduzione35:false }));
     const redditoIrpef = Math.max(0, baseAnteInps - inpsOrdinario);
     const irpefLorda = calcIRPEF(redditoIrpef);
     const detrMed = (s.detrMedichePerc/100) * Math.max(0, speseMedicheTot - s.franchigiaMediche);
