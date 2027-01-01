@@ -258,7 +258,7 @@
       const o = ts.ordinario;
       const el = document.createElement('div');
       el.innerHTML = `<div class="kv-row"><span class="k">Dichiarazione annua</span><span class="v">${fmtMoney(ts.dichiarazioneTot)} €</span></div>
-        <div class="kv-row"><span class="k">− Carburante dichiarato</span><span class="v">${fmtMoney(ts.carburanteDichTot)} €</span></div>
+        <div class="kv-row"><span class="k">− Carburante pagato con carta</span><span class="v">${fmtMoney(ts.carburanteDichTot)} €</span></div>
         <div class="kv-row"><span class="k">− Altre spese</span><span class="v">${fmtMoney(ts.altreSpeseTot)} €</span></div>
         <div class="kv-row"><span class="k">− Ammortamento autoveicolo</span><span class="v">${fmtMoney(ts.ammortamentoTot)} €</span></div>
         <div class="kv-row"><span class="k">− Diritto camerale (deducibile)</span><span class="v">${fmtMoney(ts.dirittoCamerale)} €</span></div>

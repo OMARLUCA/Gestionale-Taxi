@@ -42,10 +42,10 @@
     const carbCard = document.createElement('div'); carbCard.className='card';
     carbCard.innerHTML = `<h2>Carburante</h2>
       <div class="kv-row"><span class="k">Carburante reale (totale, usato nel calcolo)</span><span class="v">${fmtMoney(dCarb.carburanteReale)} €</span></div>
-      <div class="kv-row"><span class="k">− di cui pagato con carta</span><span class="v">${fmtMoney(dCarb.carburanteCartaReale)} €</span></div>
+      <div class="kv-row"><span class="k">− di cui pagato con carta (va in Tasse)</span><span class="v">${fmtMoney(dCarb.carburanteCartaReale)} €</span></div>
       <div class="kv-row"><span class="k">Coefficiente incasso/carburante</span><span class="v">${dCarb.coefficiente ? dCarb.coefficiente.toFixed(2) : '—'}</span></div>
-      <div class="kv-row"><span class="k">Carburante da dichiarare</span><span class="v">${fmtMoney(dCarb.carburanteDichiarato)} €</span></div>
-      <div class="subnote">Coefficiente = incasso reale ÷ carburante totale (tutti i metodi). Il carburante da dichiarare è il totale corrispettivi effettivo diviso per quel coefficiente. Il dato "pagato con carta" è solo informativo, non entra nel calcolo.</div>`;
+      <div class="kv-row"><span class="k">Indicazione: carburante da pagare con carta</span><span class="v">${fmtMoney(dCarb.carburanteDichiarato)} €</span></div>
+      <div class="subnote">Coefficiente = incasso reale ÷ carburante totale (tutti i metodi). L'indicazione è il totale corrispettivi effettivo diviso per quel coefficiente: è quanto carburante conviene pagare con la carta. In Tasse si deduce il carburante pagato davvero con la carta.</div>`;
     container.appendChild(carbCard);
 
     const mrecC = ensureMonth(mkeyC);

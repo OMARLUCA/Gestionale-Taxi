@@ -190,7 +190,10 @@
       const mkey = `${year}-${pad(mo+1)}`;
       const d = monthDeclaration(mkey);
       dichiarazioneTot += d.dichiarazione;
-      carburanteDichTot += d.carburanteDichiarato;
+      // In Tasse si deduce il carburante pagato davvero con la carta (quello documentato).
+      // Il "carburante da dichiarare" calcolato col coefficiente resta solo un'indicazione
+      // (nei Corrispettivi) di quanto conviene pagare con la carta.
+      carburanteDichTot += d.carburanteCartaReale;
       altreSpeseTot += d.altreSpese;
     }
     const speseMedicheTot = getYearReadonly(`${year}`).speseMediche || 0;
