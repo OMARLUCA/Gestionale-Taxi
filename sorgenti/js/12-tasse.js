@@ -239,6 +239,7 @@
       <button data-r="confronto" class="${tasseRegime==='confronto'?'active':''}">Entrambi</button>`;
     c5.appendChild(toggle);
 
+    function s_fisso(){ return state.settings.inpsFisso || 0; }
     function accontiRow(o, annoRif){
       const y1 = annoRif+1, y2 = annoRif+2;
       const rata = o.inpsFisso/4;
@@ -251,6 +252,7 @@
         <div class="piano-blocco">
           <div class="piano-titolo">1 · Rate fisse INPS</div>
           <div class="subnote" style="margin:0 0 6px">Contributi sul minimale: uguali ogni anno, non dipendono da quanto incassi. Non sono acconti.</div>
+          <div class="input-row"><label>Importo di ogni rata (tocca per cambiarlo)</label><input type="number" inputmode="decimal" step="0.01" class="rata-fissa-input" data-fattore="${(o.inpsFisso && s_fisso()) ? (o.inpsFisso/s_fisso()) : 1}" value="${rata.toFixed(2)}"></div>
           <div class="kv-row"><span class="k">16 febbraio ${y1} · 4ª rata del ${annoRif}</span><span class="v">${fmtMoney(rata)} €</span></div>
           <div class="kv-row"><span class="k">16 maggio ${y1} · 1ª rata del ${y1}</span><span class="v">${fmtMoney(rata)} €</span></div>
           <div class="kv-row"><span class="k">20 agosto ${y1} · 2ª rata</span><span class="v">${fmtMoney(rata)} €</span></div>
@@ -344,3 +346,17 @@
     });
   }
 
+
+  // Rate fisse INPS: cambiando l'importo di una rata nel piano pagamenti, si aggiornano tutte
+  // (e anche il contributo fisso annuo nelle Impostazioni, che è lo stesso dato: rata x 4).
+  document.addEventListener('change', ev=>{
+    const inp = ev.target;
+    if(!inp.classList || !inp.classList.contains('rata-fissa-input')) return;
+    const v = parseFloat(String(inp.value).replace(',', '.'));
+    if(!(v > 0)) return;
+    const fattore = parseFloat(inp.dataset.fattore) || 1; // forfettario con riduzione 35%: 0,65
+    state.settings.inpsFisso = Math.round((v * 4 / fattore) * 100) / 100;
+    saveState();
+    renderMain();
+    showToast(`Rate fisse INPS aggiornate: ${fmtMoney(v)} € ciascuna`);
+  });
