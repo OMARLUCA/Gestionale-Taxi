@@ -183,3 +183,12 @@
 
   .piano-blocco{margin-top:10px; padding:10px 12px; border-radius:12px; background:rgba(0,0,0,0.03);}
   .piano-titolo{font-weight:700; font-size:14px; margin-bottom:4px;}
+
+  /* Forma dell'attività e simulatore quote impresa familiare */
+  .forma-toggle button{font-size:13px;}
+  .quota-riga{display:flex; align-items:center; gap:10px; margin:10px 0 6px; font-size:14px;}
+  .quota-riga input[type=range]{flex:1; accent-color:var(--gold, #b8893b);}
+  .quota-tabella{padding:8px 12px; border-radius:12px; background:rgba(0,0,0,0.03);}
+  .quota-migliore{margin:10px 0; font-size:14px; line-height:1.4;}
+  .mini-btn{margin-left:6px; padding:4px 10px; border-radius:999px; border:1px solid var(--border); background:transparent; font:inherit; font-size:13px; cursor:pointer;}
+  .mini-btn:active{transform:scale(0.96);}

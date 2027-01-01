@@ -184,6 +184,55 @@
     };
   }
 
+  // ---- Forma dell'attività (per anno) ----
+  // tipo: 'singolo' | 'collaboratore' | 'familiare'. Se l'anno non ha una scelta, vale quella dell'anno prima.
+  function formaAttivita(year){
+    let y = year, rec = null, annoScelta = null;
+    for(let i = 0; i < 30; i++, y--){ const r = getYearReadonly(`${y}`); if(r && r.forma){ rec = r; annoScelta = y; break; } }
+    const r = rec || {};
+    const quota = Math.min(49, Math.max(0, Number(r.quotaFamiliare != null ? r.quotaFamiliare : 49)));
+    return {
+      tipo: r.forma || 'singolo',
+      quota,
+      famMesi: Math.min(12, Math.max(1, Number(r.mesiFamiliare || 12))),
+      collabRata: Number(r.collabRata != null ? r.collabRata : (state.settings.inpsFisso||0)/4),
+      collabMesi: Math.min(12, Math.max(1, Number(r.mesiCollab || 12))),
+      collabDeducibile: r.collabDeducibile !== false,
+      ereditata: annoScelta !== null && annoScelta !== year
+    };
+  }
+  // Calcolo di una persona nel regime ordinario: INPS (fisso e minimale in proporzione ai mesi),
+  // IRPEF a scaglioni, addizionale regionale.
+  function calcPersonaOrdinario(base, mesi, cfg, detrazioni){
+    const frazione = (mesi||12)/12;
+    const c = Object.assign({}, cfg, { fisso: cfg.fisso*frazione, minimale: cfg.minimale*frazione });
+    const inps = base > 0 || frazione > 0 ? calcINPS(base, c) : 0;
+    const reddito = Math.max(0, base - inps);
+    const irpefLorda = calcIRPEF(reddito);
+    const irpefNetta = Math.max(0, irpefLorda - (detrazioni||0));
+    const s = state.settings;
+    const addRegionale = s.addRegionaleAttiva ? reddito * (s.addRegionalePerc/100) : 0;
+    const aliquotaMarginale = reddito > 50000 ? 43 : reddito > 28000 ? 33 : reddito > 0 ? 23 : 0;
+    return { base, inps, inpsFisso: c.fisso, reddito, irpefLorda, irpefNetta, addRegionale, aliquotaMarginale,
+             totale: irpefNetta + inps + addRegionale };
+  }
+  // Simulazione impresa familiare: per ogni quota del familiare (0-49%) quanto paga il titolare, il familiare e la famiglia.
+  function simulaQuoteFamiliari(year){
+    const ts = yearTaxSummary(year);
+    const s = state.settings;
+    const cfgOrd = { fisso:s.inpsFisso, minimale:s.inpsMinimale, aliquotaEcc:s.inpsAliquotaEcc, riduzione35:false };
+    const f = formaAttivita(year);
+    const base = ts.ordinario.baseAnteInps;
+    const detrMed = ts.ordinario.detrMed;
+    const righe = [];
+    for(let q = 0; q <= 49; q++){
+      const t = calcPersonaOrdinario(base*(1-q/100), 12, cfgOrd, detrMed);
+      const fa = calcPersonaOrdinario(base*q/100, f.famMesi, cfgOrd, 0);
+      righe.push({ q, titolare: t.totale, familiare: fa.totale, totale: t.totale + fa.totale, aliqT: t.aliquotaMarginale, aliqF: fa.aliquotaMarginale });
+    }
+    return righe;
+  }
+
   function yearTaxSummary(year){
     let dichiarazioneTot=0, carburanteDichTot=0, altreSpeseTot=0;
     for(let mo=0; mo<12; mo++){
@@ -205,16 +254,32 @@
     // Ordinario: il diritto camerale è un costo deducibile, come le altre spese.
     const baseAnteInps = Math.max(0, dichiarazioneTot - carburanteDichTot - altreSpeseTot - ammortamentoTot - dirittoCamerale);
     // La riduzione INPS del 35% esiste solo nel regime forfettario (va chiesta all'INPS): nell'ordinario non si applica mai.
-    const inpsOrdinario = calcINPS(baseAnteInps, Object.assign({}, cfgINPS, { riduzione35:false }));
-    const redditoIrpef = Math.max(0, baseAnteInps - inpsOrdinario);
-    const irpefLorda = calcIRPEF(redditoIrpef);
+    const cfgOrd = Object.assign({}, cfgINPS, { riduzione35:false });
     const detrMed = (s.detrMedichePerc/100) * Math.max(0, speseMedicheTot - s.franchigiaMediche);
-    const irpefNetta = Math.max(0, irpefLorda - detrMed);
-    // Addizionale regionale: si applica solo nel regime ordinario (il forfettario ne è esente per legge).
-    const addRegionale = s.addRegionaleAttiva ? redditoIrpef * (s.addRegionalePerc/100) : 0;
+    // Forma dell'attività (vale anno per anno): singolo, con collaboratore, impresa familiare.
+    const forma = formaAttivita(year);
+    let baseTitolare = baseAnteInps, inpsCollab = 0, familiare = null;
+    if(forma.tipo === 'collaboratore'){
+      // Il titolare paga l'INPS (rate fisse) del collaboratore; se a suo carico, la deduce dal proprio reddito.
+      inpsCollab = forma.collabRata * 4 * (forma.collabMesi/12);
+      if(forma.collabDeducibile) baseTitolare = Math.max(0, baseAnteInps - inpsCollab);
+    } else if(forma.tipo === 'familiare'){
+      // Il reddito si divide secondo la quota del familiare (max 49%): ognuno paga IRPEF, INPS e addizionale sulla sua parte.
+      const q = forma.quota/100;
+      baseTitolare = baseAnteInps * (1-q);
+      familiare = calcPersonaOrdinario(baseAnteInps * q, forma.famMesi, cfgOrd, 0);
+      familiare.quota = forma.quota;
+    }
+    const tit = calcPersonaOrdinario(baseTitolare, 12, cfgOrd, detrMed);
+    const inpsOrdinario = tit.inps;
+    const redditoIrpef = tit.reddito;
+    const irpefLorda = tit.irpefLorda;
+    const irpefNetta = tit.irpefNetta;
+    const addRegionale = tit.addRegionale;
     // Il diritto camerale è dovuto in ogni caso, in entrambi i regimi: qui lo riaggiungo come costo reale da versare
     // (nell'ordinario ha già ridotto l'imponibile sopra, ma va comunque pagato per intero).
-    const totaleOrdinario = irpefNetta + inpsOrdinario + addRegionale + dirittoCamerale;
+    // Con il collaboratore il titolare paga anche l'INPS del collaboratore.
+    const totaleOrdinario = irpefNetta + inpsOrdinario + addRegionale + dirittoCamerale + inpsCollab;
 
     // Forfettario: nessuna spesa reale deducibile (il coefficiente di redditività le tiene già conto), niente addizionali.
     const aliquotaForfEffettiva = s.regimeVantaggio5 ? 5 : s.aliquotaSostitutiva;
@@ -250,7 +315,8 @@
     return {
       dichiarazioneTot, carburanteDichTot, altreSpeseTot, speseMedicheTot, ammortamentoTot, credito, accontiVersati,
       dirittoCamerale, sogliaForfettario, superaSoglia, vicinoSoglia, aliquotaForfEffettiva,
-      ordinario: { baseAnteInps, inps:inpsOrdinario, redditoIrpef, irpefLorda, detrMed, irpefNetta, addRegionale, totale:totaleOrdinario, totaleNetto:Math.max(0,totaleOrdinario-credito-accontiVersati), acconto:accontoOrdinario, accontoImposta:accIrpefOrd, accontoInps:inpsVarOrd, inpsFisso:inpsFissoOrd, quotaGiugno:0.5, accontoGiugno:accontoOrdinario*0.5, accontoNovembre:accontoOrdinario*0.5, nomeImposta:'IRPEF' },
+      forma, familiare, inpsCollab, aliquotaMarginale: tit.aliquotaMarginale,
+      ordinario: { baseAnteInps, baseTitolare, inpsCollab, inps:inpsOrdinario, redditoIrpef, irpefLorda, detrMed, irpefNetta, addRegionale, totale:totaleOrdinario, totaleNetto:Math.max(0,totaleOrdinario-credito-accontiVersati), acconto:accontoOrdinario, accontoImposta:accIrpefOrd, accontoInps:inpsVarOrd, inpsFisso:inpsFissoOrd, quotaGiugno:0.5, accontoGiugno:accontoOrdinario*0.5, accontoNovembre:accontoOrdinario*0.5, nomeImposta:'IRPEF' },
       forfettario: { redditoForfAnte, inps:inpsForf, redditoSostitutiva, impostaSostitutiva, totale:totaleForf, totaleNetto:Math.max(0,totaleForf-credito-accontiVersati), acconto:accontoForf, accontoImposta:accImpForf, accontoInps:inpsVarForf, inpsFisso:inpsFissoForf, quotaGiugno:0.4, accontoGiugno:accontoForf*0.4, accontoNovembre:accontoForf*0.6, nomeImposta:'Imposta sostitutiva' }
     };
   }

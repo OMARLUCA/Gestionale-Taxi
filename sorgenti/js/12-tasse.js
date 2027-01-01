@@ -222,6 +222,76 @@
       saveState();
     });
 
+    // ---- Forma dell'attività (anno per anno) ----
+    const cForma = document.createElement('div'); cForma.className='card';
+    const fa = ts.forma;
+    const yRecForma = getYearReadonly(`${year}`);
+    cForma.innerHTML = `<h2>Forma dell'attività · ${year}</h2>
+      <div class="regime-toggle forma-toggle">
+        <button data-f="singolo" class="${fa.tipo==='singolo'?'active':''}">Singolo</button>
+        <button data-f="collaboratore" class="${fa.tipo==='collaboratore'?'active':''}">Con collaboratore</button>
+        <button data-f="familiare" class="${fa.tipo==='familiare'?'active':''}">Impresa familiare</button>
+      </div>
+      ${fa.ereditata ? `<div class="subnote">Scelta presa dall'anno precedente: toccane una per fissarla sul ${year}.</div>` : ''}
+      <div id="formaDettagli"></div>`;
+    const det = cForma.querySelector('#formaDettagli');
+    const salvaForma = (campi)=>{ const yr = ensureYear(`${year}`); if(!yr.forma) yr.forma = fa.tipo; Object.assign(yr, campi); saveState(); renderMain(); };
+    if(fa.tipo === 'singolo'){
+      det.innerHTML = `<div class="subnote">Tutto il reddito è del titolare, che paga solo i propri contributi.</div>`;
+    } else if(fa.tipo === 'collaboratore'){
+      det.innerHTML = `<div class="subnote">Il collaboratore (es. coniuge o parente) lavora sulla stessa macchina nelle tue ore. Il reddito resta tutto tuo, ma paghi anche i suoi contributi INPS.</div>
+        <div class="input-row"><label>Rata fissa INPS del collaboratore (ogni 3 mesi)</label><input type="number" inputmode="decimal" step="0.01" id="collabRataInput" value="${fa.collabRata.toFixed(2)}"></div>
+        <div class="input-row"><label>Mesi di collaborazione nel ${year}</label><input type="number" inputmode="numeric" min="1" max="12" id="collabMesiInput" value="${fa.collabMesi}"></div>
+        
+        <div class="subnote">I contributi del collaboratore li paga e li deduce il titolare, perché il reddito è uno solo.</div>
+        <div class="kv-row total"><span class="k">INPS del collaboratore nel ${year}</span><span class="v">${fmtMoney(ts.inpsCollab)} €</span></div>
+`;
+      det.querySelector('#collabRataInput').addEventListener('change', e=>{ const v=parseFloat(String(e.target.value).replace(',','.')); if(v>=0) salvaForma({ collabRata:v }); });
+      det.querySelector('#collabMesiInput').addEventListener('change', e=>{ const v=parseInt(e.target.value,10); if(v>=1&&v<=12) salvaForma({ mesiCollab:v }); });
+    } else {
+      const sim = simulaQuoteFamiliari(year);
+      const att = sim[fa.quota] || sim[sim.length-1];
+      // La quota migliore: quella con il totale più basso; se il risparmio è sotto 1 euro, tengo quella attuale.
+      const minimo = sim.reduce((a,b)=> b.totale < a.totale ? b : a, sim[0]);
+      const testoMigliore = q => {
+        const r = sim[q];
+        if(r.totale - minimo.totale < 1) return `Con questa divisione la famiglia paga già il minimo possibile.`;
+        return `La famiglia paga meno con <b>${100-minimo.q}% a te e ${minimo.q}% al familiare</b>: ${fmtMoney(minimo.totale)} € in tutto, ${fmtMoney(r.totale-minimo.totale)} € in meno. <button type="button" class="mini-btn" id="usaMigliore">Usa questa</button>`;
+      };
+      const F = ts.familiare;
+      det.innerHTML = `<div class="subnote">Il reddito dell'impresa si divide tra te e il familiare. Il titolare deve avere almeno il 51%.</div>
+        <div class="quota-riga"><span>Tu <b id="qTit">${100-fa.quota}%</b></span><input type="range" min="0" max="49" step="1" id="quotaRange" value="${fa.quota}" aria-label="Quota del familiare"><span>Familiare <b id="qFam">${fa.quota}%</b></span></div>
+        <div class="quota-tabella">
+          <div class="kv-row"><span class="k">Tu paghi</span><span class="v" id="qPagT">${fmtMoney(att.titolare)} €</span></div>
+          <div class="kv-row"><span class="k">Il familiare paga</span><span class="v" id="qPagF">${fmtMoney(att.familiare)} €</span></div>
+          <div class="kv-row total"><span class="k">Totale famiglia</span><span class="v" id="qPagTot">${fmtMoney(att.totale)} €</span></div>
+          <div class="subnote" id="qAliq">Scaglione IRPEF: tu ${att.aliqT}%, familiare ${att.aliqF}%</div>
+        </div>
+        <div class="quota-migliore" id="qMig">${testoMigliore(fa.quota)}</div>
+        <div class="input-row"><label>Mesi di impresa familiare nel ${year}</label><input type="number" inputmode="numeric" min="1" max="12" id="famMesiInput" value="${fa.famMesi}"></div>
+        <div class="kv-row"><span class="k">Reddito del familiare (${fa.quota}%)</span><span class="v">${fmtMoney(F ? F.base : 0)} €</span></div>
+        <div class="kv-row"><span class="k">INPS del familiare (di cui rate fisse ${fmtMoney(F ? F.inpsFisso : 0)} €)</span><span class="v">${fmtMoney(F ? F.inps : 0)} €</span></div>
+        <div class="kv-row"><span class="k">IRPEF del familiare</span><span class="v">${fmtMoney(F ? F.irpefNetta : 0)} €</span></div>
+        <div class="subnote">I totali qui sotto (regime ordinario) sono quelli del titolare, sulla sua quota. Stima senza detrazioni personali: verifica col commercialista.</div>`;
+      const range = det.querySelector('#quotaRange');
+      range.addEventListener('input', ()=>{
+        const q = parseInt(range.value,10), r = sim[q];
+        det.querySelector('#qTit').textContent = (100-q)+'%'; det.querySelector('#qFam').textContent = q+'%';
+        det.querySelector('#qPagT').textContent = fmtMoney(r.titolare)+' €';
+        det.querySelector('#qPagF').textContent = fmtMoney(r.familiare)+' €';
+        det.querySelector('#qPagTot').textContent = fmtMoney(r.totale)+' €';
+        det.querySelector('#qAliq').textContent = `Scaglione IRPEF: tu ${r.aliqT}%, familiare ${r.aliqF}%`;
+        det.querySelector('#qMig').innerHTML = testoMigliore(q);
+      });
+      range.addEventListener('change', ()=> salvaForma({ quotaFamiliare: parseInt(range.value,10) }));
+      det.addEventListener('click', e=>{ if(e.target && e.target.id === 'usaMigliore') salvaForma({ quotaFamiliare: minimo.q }); });
+      det.querySelector('#famMesiInput').addEventListener('change', e=>{ const v=parseInt(e.target.value,10); if(v>=1&&v<=12) salvaForma({ mesiFamiliare:v }); });
+    }
+    cForma.querySelectorAll('.forma-toggle button').forEach(b=> b.addEventListener('click', ()=>{
+      const yr = ensureYear(`${year}`); yr.forma = b.dataset.f; saveState(); renderMain();
+    }));
+    container.appendChild(cForma);
+
     const c5 = document.createElement('div'); c5.className='card';
     c5.innerHTML = `<h2>Confronto regimi · anno ${year}</h2>`;
     if(ts.superaSoglia){
@@ -299,6 +369,8 @@
         <div class="kv-row"><span class="k">− Ammortamento autoveicolo</span><span class="v">${fmtMoney(ts.ammortamentoTot)} €</span></div>
         <div class="kv-row"><span class="k">− Diritto camerale (deducibile)</span><span class="v">${fmtMoney(ts.dirittoCamerale)} €</span></div>
         <div class="kv-row"><span class="k">Base ante INPS</span><span class="v">${fmtMoney(o.baseAnteInps)} €</span></div>
+        ${ts.forma.tipo==='familiare' ? `<div class="kv-row"><span class="k">Tua quota (${100-ts.forma.quota}%)</span><span class="v">${fmtMoney(o.baseTitolare)} €</span></div>` : ''}
+        ${ts.forma.tipo==='collaboratore' && ts.forma.collabDeducibile ? `<div class="kv-row"><span class="k">− Contributi del collaboratore (dedotti)</span><span class="v">${fmtMoney(o.inpsCollab)} €</span></div>` : ''}
         <div class="kv-row"><span class="k">Contributi INPS</span><span class="v">${fmtMoney(o.inps)} €</span></div>
         <div class="kv-row"><span class="k">Reddito imponibile IRPEF</span><span class="v">${fmtMoney(o.redditoIrpef)} €</span></div>
         <div class="kv-row"><span class="k">IRPEF lorda (scaglioni)</span><span class="v">${fmtMoney(o.irpefLorda)} €</span></div>
@@ -306,6 +378,7 @@
         <div class="kv-row"><span class="k">IRPEF netta</span><span class="v">${fmtMoney(o.irpefNetta)} €</span></div>
         ${state.settings.addRegionaleAttiva ? `<div class="kv-row"><span class="k">+ Addizionale regionale ${state.settings.addRegionalePerc}%</span><span class="v">${fmtMoney(o.addRegionale)} €</span></div>` : ''}
         <div class="kv-row"><span class="k">+ Diritto camerale (da versare)</span><span class="v">${fmtMoney(ts.dirittoCamerale)} €</span></div>
+        ${o.inpsCollab > 0 ? `<div class="kv-row"><span class="k">+ INPS del collaboratore (da versare)</span><span class="v">${fmtMoney(o.inpsCollab)} €</span></div>` : ''}
         <div class="kv-row total"><span class="k">Totale dovuto</span><span class="v">${fmtMoney(o.totale)} €</span></div>
         ${nettoRow(o)}
         <div class="subnote" style="margin-top:14px; font-weight:700; color:var(--ink); font-size:15px;">Cosa pagherai l'anno prossimo</div>
