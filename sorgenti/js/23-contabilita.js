@@ -478,7 +478,9 @@
     // Le categorie che non vanno a mese partono senza mese
     const conMese = ['corrispettivi','nexi','amex'].includes(k), m = new Date(); m.setDate(1); m.setMonth(m.getMonth()-1);
     document.getElementById('docAggMese').value = conMese ? String(m.getMonth()) : '';
-    document.getElementById('docAggAnno').value = String(conMese || k==='libro' ? m.getFullYear() : new Date().getFullYear());
+    // Ogni cartella raccoglie l'anno di lavoro: a gennaio si sta ancora chiudendo quello prima, quindi
+    // propongo l'anno del mese scorso. L'Unico va nell'anno dei redditi, cioè quello prima della presentazione.
+    document.getElementById('docAggAnno').value = String(k==='unico' ? new Date().getFullYear() - 1 : m.getFullYear());
   }
   function contScegliInvio(v){
     contAggInvia = v;
@@ -500,7 +502,7 @@
   });
   // Con un solo file scelto riempio mese e anno dal nome: si vedono e si possono correggere prima di salvare.
   function contPeriodoDalFile(){
-    if(contAggFile.length !== 1) return;
+    if(contAggFile.length !== 1 || contAggCat==='unico') return; // nell'Unico l'anno del nome è quello di presentazione
     const p = contPeriodoDaNome(contAggFile[0].name), sel = document.getElementById('docAggAnno');
     if(p.mese!==undefined) document.getElementById('docAggMese').value = String(p.mese);
     if(p.anno!==undefined && Array.from(sel.options).some(o=>+o.value===p.anno)) sel.value = String(p.anno);
@@ -526,7 +528,7 @@
       for(const f of file){
         btn.textContent = file.length>1 ? `Carico ${salvati+1} di ${file.length}…` : 'Carico…';
         const titolo = file.length>1 ? (nome ? `${nome} ${salvati+1}` : base(f)) : nome || (cat==='altro' ? base(f) : `${contNomeCat(cat)} ${contPeriodo({ anno, mese })}`);
-        const p = file.length>1 ? contPeriodoDaNome(f.name) : {};
+        const p = file.length>1 && cat!=='unico' ? contPeriodoDaNome(f.name) : {};
         await contSalvaFile(f, { categoria:cat, anno: p.anno===undefined ? anno : p.anno, mese: p.mese===undefined ? mese : p.mese, stato, titolo, nome_file:f.name });
         contAggFile = contAggFile.filter(x=>x!==f); salvati++; // se si interrompe, riprovando non ricarico quelli già salvati
       }
