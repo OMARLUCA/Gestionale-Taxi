@@ -316,42 +316,34 @@
       const pG = Math.round(o.quotaGiugno*100), pN = 100-pG;
       // La 4ª rata fissa dell'anno si paga a febbraio, a parte: la tolgo dal saldo per non contarla due volte.
       const diff = o.totale - ts.credito - ts.accontiVersati - rata;
-      const credito = diff < -0.005 ? -diff : 0, debito = diff > 0.005 ? diff : 0;
-      const rateAnno = rata*4; // febbraio (4ª del ${annoRif}) + maggio, agosto, novembre
-      const totaleAnno = Math.max(0, rateAnno + o.acconto + debito - credito);
-      // Tre riquadri: si vede solo il totale, grande; toccando si apre il dettaglio con date e importi.
+      const saldoTxt = diff < -0.005
+        ? `<span class="v" style="color:var(--green)">credito ${fmtMoney(-diff)} €</span>`
+        : `<span class="v">${fmtMoney(Math.max(0,diff))} €</span>`;
       return `
-        <div class="piano-testa">Nel ${y1} paghi in tutto <b>${fmtMoney(totaleAnno)} €</b></div>
-        <details class="piano-tile piano-paga">
-          <summary><span class="piano-nome">Rate fisse INPS<small>4 rate uguali, non dipendono dall'incasso</small></span><span class="piano-importo">${fmtMoney(rateAnno)} €</span></summary>
-          <div class="piano-dett">
-            <div class="input-row"><label>Importo di ogni rata</label><input type="number" inputmode="decimal" step="0.01" class="rata-fissa-input" data-fattore="${(o.inpsFisso && s_fisso()) ? (o.inpsFisso/s_fisso()) : 1}" value="${rata.toFixed(2)}"></div>
-            <div class="kv-row"><span class="k">16 febbraio ${y1} · 4ª rata del ${annoRif}</span><span class="v">${fmtMoney(rata)} €</span></div>
-            <div class="kv-row"><span class="k">16 maggio ${y1}</span><span class="v">${fmtMoney(rata)} €</span></div>
-            <div class="kv-row"><span class="k">20 agosto ${y1}</span><span class="v">${fmtMoney(rata)} €</span></div>
-            <div class="kv-row"><span class="k">16 novembre ${y1}</span><span class="v">${fmtMoney(rata)} €</span></div>
-            <div class="subnote">La 4ª rata del ${y1} si paga il 16 febbraio ${y2}.</div>
-          </div>
-        </details>
-        <details class="piano-tile piano-paga">
-          <summary><span class="piano-nome">Acconti ${y1}<small>anticipi sulle tasse, ${pG}% giugno e ${pN}% novembre</small></span><span class="piano-importo">${fmtMoney(o.acconto)} €</span></summary>
-          <div class="piano-dett">
-            <div class="kv-row"><span class="k">${o.nomeImposta}</span><span class="v">${fmtMoney(o.accontoImposta)} €</span></div>
-            <div class="kv-row"><span class="k">INPS sopra il minimale</span><span class="v">${fmtMoney(o.accontoInps)} €</span></div>
-            <div class="kv-row"><span class="k">30 giugno ${y1}</span><span class="v">${fmtMoney(o.accontoGiugno)} €</span></div>
-            <div class="kv-row"><span class="k">30 novembre ${y1}</span><span class="v">${fmtMoney(o.accontoNovembre)} €</span></div>
-          </div>
-        </details>
-        <details class="piano-tile ${credito ? 'piano-credito' : 'piano-paga'}">
-          <summary><span class="piano-nome">Saldo ${annoRif}<small>${credito ? 'credito: si scala dagli acconti' : 'da pagare il 30 giugno ' + y1}</small></span><span class="piano-importo">${credito ? '− ' + fmtMoney(credito) : fmtMoney(debito)} €</span></summary>
-          <div class="piano-dett">
-            <div class="kv-row"><span class="k">Dovuto ${annoRif}</span><span class="v">${fmtMoney(o.totale)} €</span></div>
-            <div class="kv-row"><span class="k">Già versato (F24 ${annoRif})</span><span class="v">${fmtMoney(ts.accontiVersati + ts.credito)} €</span></div>
-            <div class="kv-row"><span class="k">4ª rata INPS ${annoRif} (si paga a febbraio, a parte)</span><span class="v">${fmtMoney(rata)} €</span></div>
-            <div class="kv-row total"><span class="k">${credito ? 'Credito' : 'Da pagare a giugno'}</span><span class="v">${fmtMoney(credito || debito)} €</span></div>
-            <div class="subnote">Stima col metodo storico: verifica col commercialista.</div>
-          </div>
-        </details>`;
+        <div class="piano-blocco">
+          <div class="piano-titolo">1 · Rate fisse INPS</div>
+          <div class="subnote" style="margin:0 0 6px">Contributi sul minimale: uguali ogni anno, non dipendono da quanto incassi. Non sono acconti.</div>
+          <div class="input-row"><label>Importo di ogni rata (tocca per cambiarlo)</label><input type="number" inputmode="decimal" step="0.01" class="rata-fissa-input" data-fattore="${(o.inpsFisso && s_fisso()) ? (o.inpsFisso/s_fisso()) : 1}" value="${rata.toFixed(2)}"></div>
+          <div class="kv-row"><span class="k">16 febbraio ${y1} · 4ª rata del ${annoRif}</span><span class="v">${fmtMoney(rata)} €</span></div>
+          <div class="kv-row"><span class="k">16 maggio ${y1} · 1ª rata del ${y1}</span><span class="v">${fmtMoney(rata)} €</span></div>
+          <div class="kv-row"><span class="k">20 agosto ${y1} · 2ª rata</span><span class="v">${fmtMoney(rata)} €</span></div>
+          <div class="kv-row"><span class="k">16 novembre ${y1} · 3ª rata</span><span class="v">${fmtMoney(rata)} €</span></div>
+          <div class="subnote">La 4ª rata del ${y1} si paga il 16 febbraio ${y2}.</div>
+        </div>
+        <div class="piano-blocco">
+          <div class="piano-titolo">2 · Acconti ${y1}</div>
+          <div class="subnote" style="margin:0 0 6px">Anticipi sulle tasse del ${y1}, calcolati su quelle del ${annoRif}.</div>
+          <div class="kv-row"><span class="k">${o.nomeImposta}</span><span class="v">${fmtMoney(o.accontoImposta)} €</span></div>
+          <div class="kv-row"><span class="k">INPS sulla parte di reddito sopra il minimale</span><span class="v">${fmtMoney(o.accontoInps)} €</span></div>
+          <div class="kv-row total"><span class="k">Totale acconti ${y1}</span><span class="v">${fmtMoney(o.acconto)} €</span></div>
+          <div class="kv-row"><span class="k">30 giugno ${y1} · primo acconto (${pG}%)</span><span class="v">${fmtMoney(o.accontoGiugno)} €</span></div>
+          <div class="kv-row"><span class="k">30 novembre ${y1} · secondo acconto (${pN}%)</span><span class="v">${fmtMoney(o.accontoNovembre)} €</span></div>
+        </div>
+        <div class="piano-blocco">
+          <div class="piano-titolo">3 · Saldo ${annoRif}</div>
+          <div class="kv-row"><span class="k">30 giugno ${y1} · saldo delle tasse ${annoRif}</span>${saldoTxt}</div>
+          <div class="subnote">La 4ª rata fissa del ${annoRif} non è qui: si paga a febbraio, tra le rate fisse. Un credito si usa per pagare gli acconti. Stima col metodo storico: verifica col commercialista.</div>
+        </div>`;
     }
     function nettoRow(o){
       if(ts.credito<=0 && ts.accontiVersati<=0) return '';
@@ -393,7 +385,7 @@
         ${o.inpsCollab > 0 ? `<div class="kv-row"><span class="k">+ INPS del collaboratore (da versare)</span><span class="v">${fmtMoney(o.inpsCollab)} €</span></div>` : ''}
         <div class="kv-row total"><span class="k">Totale dovuto</span><span class="v">${fmtMoney(o.totale)} €</span></div>
         ${nettoRow(o)}
-        
+        <div class="subnote" style="margin-top:14px; font-weight:700; color:var(--ink); font-size:15px;">Cosa pagherai l'anno prossimo</div>
         ${accontiRow(o, year)}`;
       return el;
     }
@@ -409,7 +401,7 @@
         <div class="subnote">Nel forfettario le spese reali (incluso ammortamento) e le addizionali regionali/comunali non si applicano: il coefficiente presume già i costi.</div>
         <div class="kv-row total"><span class="k">Totale dovuto</span><span class="v">${fmtMoney(f.totale)} €</span></div>
         ${nettoRow(f)}
-        
+        <div class="subnote" style="margin-top:14px; font-weight:700; color:var(--ink); font-size:15px;">Cosa pagherai l'anno prossimo</div>
         ${accontiRow(f, year)}`;
       return el;
     }
