@@ -11,8 +11,7 @@
     document.getElementById('altroPosteggiBtn').style.display = state.settings.posteggiAttivi ? '' : 'none';
 
     if(activeTab==='oggi'){
-      renderScadenzeAlert(main);
-      renderContabilitaAlert(main);
+      renderAvvisi(main);
       renderShiftCapsule(main, dayKey, day, isToday);
       if(state.settings.posteggiAttivi && isToday) renderPosteggiStrip(main, day);
       renderEventiCard(main, dayKey);

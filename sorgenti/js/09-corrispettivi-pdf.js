@@ -230,31 +230,21 @@
   // da un vero tocco dell'utente in modalità standalone (icona sulla Home): spesso non succede
   // nulla. Per questo, invece di simulare il click, si sostituisce il pulsante con un vero link
   // <a> visibile, che l'utente tocca di persona — un tocco genuino, non simulato via codice.
-  function replaceWithOpenLink(btn, blob, filename){
+  function replaceWithOpenLink(btn, blob, filename, nome){
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
-    a.className = btn.className;
-    a.style.cssText = btn.style.cssText;
-    a.style.display = 'block';
-    a.style.textAlign = 'center';
-    a.style.marginBottom = '8px';
+    a.className = 'save-btn';
     a.href = url;
     a.target = '_blank';
     a.rel = 'noopener';
-    a.textContent = '📄 Tocca qui per aprire il PDF';
+    a.textContent = 'Apri';
 
     // Pulsante separato per salvare/condividere: usa il file vero tramite il foglio di
     // condivisione nativo di iOS, non un link al blob (che smette di funzionare appena
     // chiudi la pagina — è la causa del 404 quando si condivide dall'anteprima di Safari).
     const shareBtn = document.createElement('button');
-    shareBtn.className = btn.className;
-    shareBtn.style.cssText = btn.style.cssText;
-    shareBtn.style.display = 'block';
-    shareBtn.style.width = '100%';
-    shareBtn.style.background = 'var(--surface-2)';
-    shareBtn.style.color = 'var(--ink)';
-    shareBtn.style.border = '1px solid var(--border)';
-    shareBtn.textContent = '🔗 Salva o condividi il PDF';
+    shareBtn.className = 'save-btn secondary';
+    shareBtn.textContent = 'Condividi';
     shareBtn.addEventListener('click', async ()=>{
       try{
         const file = new File([blob], filename, { type: 'application/pdf' });
@@ -262,16 +252,17 @@
           await navigator.share({ files: [file], title: filename.replace(/\.pdf$/i,'').replace(/-/g,' ') });
           return;
         }
-        showToast('Condivisione file non supportata su questo browser: usa "Tocca qui per aprire il PDF" e poi Condividi da lì');
+        showToast('Condivisione file non supportata su questo browser: usa "Apri" e poi Condividi da lì');
       }catch(e){
         if(e && e.name === 'AbortError') return;
-        showToast('Condivisione non riuscita: riprova o usa "Tocca qui per aprire il PDF"');
+        showToast('Condivisione non riuscita: riprova o usa "Apri"');
       }
     });
 
-    const wrap = document.createElement('div');
-    wrap.appendChild(a);
-    wrap.appendChild(shareBtn);
+    // Il nome del documento sta sopra i tasti: con più PDF pronti insieme si capisce quale si apre.
+    const wrap = document.createElement('div'); wrap.className = 'pdf-pronto';
+    const titolo = document.createElement('b'); titolo.textContent = nome || 'PDF pronto';
+    wrap.append(titolo, a, shareBtn);
     btn.replaceWith(wrap);
   }
 
@@ -297,10 +288,10 @@
     const blob = bytesToBlob(bytes);
     const filename = nomeCorrispettivi(year, month) + '.pdf';
     btn.disabled = false;
-    replaceWithOpenLink(btn, blob, filename);
+    replaceWithOpenLink(btn, blob, filename, `${MESI_FULL[month].charAt(0).toUpperCase()+MESI_FULL[month].slice(1)} ${year}`);
     trackCorrispettivoGenerato(year, month);
     await saveState();
-    showToast('PDF pronto, tocca il link per aprirlo');
+    showToast('PDF pronto');
     contDaGestionale(year, month, blob, filename); // copia in Contabilità, tra i documenti da inviare
   }
 
@@ -322,10 +313,10 @@
     const blob = bytesToBlob(bytes);
     const filename = nomeCorrispettivi(year, null) + '.pdf';
     btn.disabled = false;
-    replaceWithOpenLink(btn, blob, filename);
+    replaceWithOpenLink(btn, blob, filename, `Libro ${year} completo`);
     trackCorrispettivoGenerato(year, null);
     await saveState();
-    showToast('Libro pronto, tocca il link per aprirlo');
+    showToast('Libro pronto');
     contDaGestionale(year, null, blob, filename);
   }
 

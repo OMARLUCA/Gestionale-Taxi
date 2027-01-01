@@ -47,12 +47,6 @@
   /* --- Schede: bianche, angoli morbidi, ombra leggera --- */
   .card{background:var(--card-glass) !important; border:1px solid rgba(255,255,255,0.75) !important; border-radius:var(--card-radius) !important; box-shadow:var(--card-shadow); padding:18px !important;}
   .card h2{letter-spacing:0.06em !important; color:#5E5A52 !important;}
-  .alert-banner{border-radius:20px !important; padding:14px 16px !important; box-shadow:0 8px 24px -14px rgba(160,60,40,0.35); align-items:center !important;}
-  .alert-banner.scaduta{background:linear-gradient(180deg,#F9D6CC,#F4C4B6) !important; border:1px solid rgba(196,69,59,0.38) !important;}
-  .alert-banner.urgente{background:linear-gradient(180deg,#F9E3B8,#F3D399) !important; border:1px solid rgba(201,151,28,0.45) !important;}
-  .alert-banner .alert-icon{font-size:24px !important;}
-  .alert-banner .alert-title{text-transform:none !important; letter-spacing:0 !important; font-size:16px !important; font-weight:700 !important;}
-  .alert-banner .alert-lines{font-size:14px !important; color:#4A4640 !important;}
 
   /* --- Turno: LED verde con aloni che respirano --- */
   .shift-capsule{border-radius:28px !important; border:1px solid rgba(255,255,255,0.8) !important; background:var(--card) !important; box-shadow:var(--card-shadow); padding:16px 16px 16px 14px !important; gap:16px !important;}
@@ -128,14 +122,14 @@
   .toast{border-radius:20px !important; background:rgba(33,30,24,0.92) !important; -webkit-backdrop-filter:blur(12px); backdrop-filter:blur(12px);}
 
   /* --- Risposta immediata al tocco --- */
-  button, .chip, .shift-capsule, .card[role="button"], .entry-row-content, .alert-banner{transition:transform .12s ease-out, background .2s, box-shadow .2s;}
-  button:active, .chip:active, .alert-banner:active{transform:scale(0.97);}
+  button, .chip, .shift-capsule, .card[role="button"], .entry-row-content{transition:transform .12s ease-out, background .2s, box-shadow .2s;}
+  button:active, .chip:active{transform:scale(0.97);}
   .shift-capsule:active{transform:scale(0.985);}
 
   /* --- Accessibilità: Riduci movimento / Riduci trasparenza / Contrasto --- */
   @media (prefers-reduced-motion: reduce){
     .shift-capsule.on .lamp::before, .shift-capsule.on .lamp::after{animation:none; opacity:0.5; transform:none;}
-    button:active, .chip:active, .alert-banner:active, .shift-capsule:active{transform:none;}
+    button:active, .chip:active, .shift-capsule:active{transform:none;}
     .sheet{transition:opacity .2s ease !important;}
     .shift-capsule .chev{transition:none !important;}
   }

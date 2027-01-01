@@ -256,23 +256,12 @@
     const da = d.mese!=null ? new Date(d.anno, d.mese + 1, 1) : new Date(c.getFullYear(), c.getMonth(), c.getDate());
     return (adesso || new Date()) >= new Date(da.getFullYear(), da.getMonth() + CONT_MESI_AVVISO, da.getDate());
   }
-  function renderContabilitaAlert(container){
+  // I documenti da sollecitare li mostra la striscia degli avvisi (renderAvvisi, in 13-scadenze.js).
+  function contDaSollecitare(){
     contPreparaUtente();
-    if(!contDisponibile()) return;
-    const posto = document.createElement('div');
-    container.appendChild(posto);
-    const disegna = ()=>{
-      const tardi = contLista.filter(d=>contInRitardo(d));
-      if(!tardi.length){ posto.innerHTML = ''; return; }
-      posto.innerHTML = `<div class="alert-banner urgente" role="button" tabindex="0">
-        <div class="alert-icon">⚠</div>
-        <div class="alert-text"><div class="alert-title">${tardi.length===1 ? 'Un documento non ancora inviato' : tardi.length + ' documenti non ancora inviati'}</div>
-        <div class="alert-lines">${tardi.slice(0,3).map(d=>escapeHtml(d.titolo)).join('<br>')}${tardi.length>3 ? `<br>e altri ${tardi.length-3}` : ''}</div></div></div>`;
-      posto.firstElementChild.addEventListener('click', ()=>{ contVista='da_inviare'; contCartella=null; goToTab('contabilita'); });
-    };
-    disegna();
-    if(!contCaricati && !contErrore) contCarica().then(ok=>{ if(ok && posto.isConnected) disegna(); });
+    return contDisponibile() ? contLista.filter(d=>contInRitardo(d)) : [];
   }
+  async function contPrimaLettura(){ return contDisponibile() && !contCaricati && !contErrore ? contCarica() : false; }
 
   // ---------- Schermata ----------
   function contRiga(d, conSpunta){

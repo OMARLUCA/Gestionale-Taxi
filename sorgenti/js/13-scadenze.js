@@ -13,33 +13,40 @@
   const STATUS_LABEL = { scaduta:'Scaduta', urgente:'Urgente', vicina:'In arrivo', lontana:'Programmata' };
   const CAT_LABEL = { patente:'Patente', assicurazione:'Assicurazione', revisione:'Revisione', ztl:'ZTL', inps:'INPS', tasse:'Tasse', altro:'Altro' };
 
-  let alertDismissedIds = [];
-  function renderScadenzeAlert(container){
-    const urgent = state.deadlines
-      .map(d=> Object.assign({}, d, { giorni: daysUntil(d.scadenza) }))
-      .filter(d=> d.giorni<=30 && !alertDismissedIds.includes(d.id))
-      .sort((a,b)=>a.giorni-b.giorni);
-    if(urgent.length===0) return;
-
-    const banner = document.createElement('div'); banner.className='alert-banner';
-    const worst = urgent[0].giorni<0 ? 'scaduta' : 'urgente';
-    banner.classList.add(worst);
-    const lines = urgent.map(d=>{
-      const txt = d.giorni<0 ? `scaduta da ${Math.abs(d.giorni)}gg` : (d.giorni===0 ? 'scade oggi' : `tra ${d.giorni}gg`);
-      return `${escapeHtml(d.titolo)} (${txt})`;
-    }).join(' · ');
-    banner.innerHTML = `<div class="alert-icon">⚠</div>
-      <div class="alert-text"><div class="alert-title">${urgent.length===1?'Scadenza da controllare':'Scadenze da controllare'}</div><div class="alert-lines">${lines}</div></div>
-      <button class="alert-close" id="alertBannerClose">✕</button>`;
-    container.appendChild(banner);
-    banner.querySelector('#alertBannerClose').addEventListener('click', (e)=>{
-      e.stopPropagation();
-      urgent.forEach(d=> alertDismissedIds.push(d.id));
-      renderMain();
-    });
-    banner.addEventListener('click', ()=>{
-      goToTab('scadenze');
-    });
+  // ---------- Avvisi in Oggi: una striscia sottile, si apre toccandola ----------
+  // Raccoglie le scadenze vicine e i documenti di Contabilità non ancora inviati.
+  let alertDismissedIds = [], avvisiAperti = false;
+  function renderAvvisi(container){
+    const posto = document.createElement('div');
+    container.appendChild(posto);
+    const disegna = ()=>{
+      const scadenze = state.deadlines
+        .map(d=> Object.assign({}, d, { giorni: daysUntil(d.scadenza) }))
+        .filter(d=> d.giorni<=30 && !alertDismissedIds.includes(d.id))
+        .sort((a,b)=>a.giorni-b.giorni);
+      const voci = scadenze.map(d=>({ testo:d.titolo, rossa:d.giorni<0, vai:()=> goToTab('scadenze'),
+        quando: d.giorni<0 ? `scaduta da ${Math.abs(d.giorni)} gg` : (d.giorni===0 ? 'scade oggi' : `tra ${d.giorni} gg`) }))
+        .concat(contDaSollecitare().map(d=>({ testo:d.titolo, quando:'da inviare', vai:()=>{ contVista='da_inviare'; contCartella=null; goToTab('contabilita'); } })));
+      if(!voci.length){ posto.innerHTML = ''; return; }
+      const nDoc = voci.length - scadenze.length, nVia = scadenze.filter(d=>d.giorni<0).length, nIn = scadenze.length - nVia;
+      const titolo = [nVia && (nVia===1 ? '1 scaduta' : nVia + ' scadute'), nIn && nIn + ' in scadenza',
+        nDoc && (nDoc===1 ? '1 documento non inviato' : nDoc + ' documenti non inviati')].filter(Boolean).join(' · ');
+      posto.innerHTML = `<div class="avvisi ${voci.some(v=>v.rossa) ? 'scaduta' : ''} ${avvisiAperti ? 'aperti' : ''}">
+        <button type="button" class="avvisi-testa" aria-expanded="${avvisiAperti}"><span class="avvisi-icona">⚠</span>
+          <span class="avvisi-titolo"><b>${escapeHtml(titolo)}</b></span><span class="avvisi-freccia">›</span></button>
+        <div class="avvisi-corpo"><div>${voci.map((v,i)=>`<button type="button" class="avvisi-riga" data-i="${i}"><span>${escapeHtml(v.testo)}</span><em class="${v.rossa ? 'rossa' : ''}">${v.quando}</em></button>`).join('')}
+          ${scadenze.length ? '<button type="button" class="avvisi-nascondi">Nascondi le scadenze per ora</button>' : ''}</div></div></div>`;
+      const box = posto.firstElementChild, testa = box.querySelector('.avvisi-testa');
+      testa.addEventListener('click', ()=>{
+        avvisiAperti = !avvisiAperti;
+        box.classList.toggle('aperti', avvisiAperti); testa.setAttribute('aria-expanded', avvisiAperti);
+      });
+      box.querySelectorAll('.avvisi-riga').forEach(r=> r.addEventListener('click', ()=> voci[+r.dataset.i].vai()));
+      const nascondi = box.querySelector('.avvisi-nascondi');
+      if(nascondi) nascondi.addEventListener('click', ()=>{ scadenze.forEach(d=> alertDismissedIds.push(d.id)); disegna(); });
+    };
+    disegna();
+    contPrimaLettura().then(ok=>{ if(ok && posto.isConnected) disegna(); });
   }
 
   function renderScadenze(container){

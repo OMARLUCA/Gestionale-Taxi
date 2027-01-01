@@ -24,11 +24,6 @@
   .card h2{font-size:14px !important; margin-bottom:10px !important;}
 
   /* Avviso scadenze: largo come gli altri riquadri */
-  .alert-banner{margin:4px 0 12px !important; padding:10px 12px !important; border-radius:16px !important; gap:10px !important;}
-  .alert-banner .alert-icon{font-size:19px !important;}
-  .alert-banner .alert-title{font-size:14.5px !important;}
-  .alert-banner .alert-lines{font-size:13px !important; line-height:1.35 !important; margin-top:1px !important;}
-  .alert-banner .alert-close{font-size:14px !important;}
 
   /* Turno */
   .shift-wrap{padding:0 0 12px !important;}
@@ -130,6 +125,30 @@
   .chip-row, .form-row, .amount-input{max-width:100%; min-width:0;}
   /* Tasti: tenendo premuto un attimo di più, iPhone non deve selezionare la scritta (Copia, Cerca…).
      Vale solo per ciò che si tocca; testi e campi da compilare restano selezionabili. */
-  button, .save-btn, .chip, .alert-banner, .shift-capsule, .altro-popover, .entry-row-content, .entry-delete-reveal, .cont-file, .cont-spunta, summary{
+  button, .save-btn, .chip, .shift-capsule, .altro-popover, .entry-row-content, .entry-delete-reveal, .cont-file, .cont-spunta, summary{
     -webkit-user-select:none; user-select:none;}
   button, .chip, .cont-file, .cont-spunta, .entry-row-content, .entry-delete-reveal{-webkit-touch-callout:none;}
+
+  /* Avvisi in Oggi: striscia chiusa, si apre toccandola */
+  .avvisi{margin:4px 0 12px; border-radius:14px; overflow:hidden; background:linear-gradient(180deg,#F9E3B8,#F3D399); border:1px solid rgba(201,151,28,0.45); --av:var(--amber-ink);}
+  .avvisi.scaduta{background:linear-gradient(180deg,#F9D6CC,#F4C4B6); border-color:rgba(196,69,59,0.38); --av:var(--red);}
+  .avvisi button{display:flex; align-items:center; width:100%; margin:0; background:none; border:none; border-radius:0; box-shadow:none; text-align:left; font-family:inherit; color:#4A4640; cursor:pointer;}
+  .avvisi button:active{transform:none; background:rgba(255,255,255,0.28);}
+  .avvisi .avvisi-testa{min-height:40px; gap:8px; padding:0 12px; color:var(--av); font-size:14.5px;}
+  .avvisi-icona{font-size:16px; line-height:1;}
+  .avvisi-titolo{flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  .avvisi-titolo b{font-weight:700;}
+  .avvisi-freccia{font-size:20px; line-height:1; transform:rotate(90deg); transition:transform .25s ease;}
+  .avvisi.aperti .avvisi-freccia{transform:rotate(-90deg);}
+  .avvisi-corpo{display:grid; grid-template-rows:0fr; visibility:hidden; transition:grid-template-rows .28s cubic-bezier(.2,.8,.2,1), visibility .28s;}
+  .avvisi-corpo > div{min-height:0; overflow:hidden;}
+  .avvisi.aperti .avvisi-corpo{grid-template-rows:1fr; visibility:visible;}
+  .avvisi .avvisi-riga{min-height:44px; gap:12px; justify-content:space-between; padding:8px 12px; border-top:1px solid rgba(120,90,20,0.16); font-size:14.5px; font-weight:600;}
+  .avvisi-riga span{min-width:0; overflow-wrap:anywhere;} .avvisi-riga em{flex-shrink:0; font-style:normal; font-weight:500; font-size:13px;} .avvisi-riga em.rossa{color:var(--red); font-weight:700;}
+  .avvisi .avvisi-nascondi{min-height:44px; justify-content:center; padding:0 12px; border-top:1px solid rgba(120,90,20,0.16); font-size:13.5px; font-weight:500;}
+  @media (prefers-reduced-motion: reduce){ .avvisi-corpo, .avvisi-freccia{transition:none;} }
+
+  /* PDF appena creato: nome, Apri, Condividi */
+  .pdf-pronto{display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:12px;}
+  .pdf-pronto b{grid-column:1/-1; font-size:15px; font-weight:600;}
+  .pdf-pronto .save-btn{display:block; width:100%; margin:0; text-align:center; text-decoration:none; box-sizing:border-box;}
