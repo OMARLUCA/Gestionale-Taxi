@@ -55,7 +55,7 @@
 
     const regCard = document.createElement('div'); regCard.className='card';
     regCard.innerHTML = `<button class="save-btn" id="editRegistroBtn" style="background:var(--surface-2); color:var(--ink); border:1px solid var(--border); margin-bottom:14px;">Intestazione registro (conducente, veicolo…)</button>
-      <div class="kv-row"><span class="k">Foglio N. (= numero del mese)</span><span class="v">${m+1}</span></div>
+      <div class="kv-row"><span class="k">Foglio N.</span><span class="v">${numeroFoglio(y, m)}</span></div>
       <div class="kv-row"><span class="k">Ferie nel mese <span style="font-size:10px; color:var(--amber-ink); background:var(--amber-soft); padding:2px 6px; border-radius:100px; font-weight:700;">AUTO</span></span><span class="v">${ferieVal}</span></div>
       <div class="kv-row"><span class="k">Presenze (giorni con incasso)</span><span class="v">${presenzeCalc}</span></div>
       <div class="kv-row"><span class="k">Riposi (per differenza)</span><span class="v">${riposiCalc}</span></div>

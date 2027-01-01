@@ -53,6 +53,12 @@
     return `${year} LIBRO CORRISPETTIVI${month==null ? '' : ' ' + MESI_FULL[month].toUpperCase()}`;
   }
 
+  // Il foglio è progressivo di mese in mese, anche da un anno all'altro; senza numero di partenza vale il mese.
+  function numeroFoglio(year, month){
+    const base = parseInt(state.settings.registro.foglioGen2026, 10), n = base + (year-2026)*12 + month;
+    return base > 0 && n > 0 ? n : month+1;
+  }
+
   async function fillCorrispettiviTemplate(year, month){
     if(!window.PDFLib) await window.caricaLibrerie();
     const { PDFDocument, StandardFonts, rgb } = PDFLib;
@@ -98,10 +104,7 @@
     drawCentro(`${MESI_FULL[month].toUpperCase()}  ${year}`, 375.5, CORR_PAGE_H-CORR_Y_SHIFT-64.4);
     const mkeyF = `${year}-${pad(month+1)}`;
     const mrecF = getMonthReadonly(mkeyF);
-    // Il foglio è progressivo di mese in mese, anche da un anno all'altro; senza numero di partenza vale il mese.
-    const base = parseInt(r.foglioGen2026, 10);
-    const foglio = base > 0 ? base + (year-2026)*12 + month : month+1;
-    drawCentro(String(foglio > 0 ? foglio : month+1), 610.35, CORR_PAGE_H-CORR_Y_SHIFT-64.4);
+    drawCentro(String(numeroFoglio(year, month)), 610.35, CORR_PAGE_H-CORR_Y_SHIFT-64.4);
     drawCampo(r.codUtente, 725, CORR_PAGE_H-CORR_Y_SHIFT-65.8, 190);
     drawCampo(r.conducente, 165.7, CORR_PAGE_H-CORR_Y_SHIFT-100.5, 300);
     drawCampo(r.indirizzo, 165.7, CORR_PAGE_H-CORR_Y_SHIFT-118.7, 300);
