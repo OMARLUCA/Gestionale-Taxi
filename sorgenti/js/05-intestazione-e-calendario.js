@@ -82,7 +82,7 @@
   document.getElementById('calPrevMonth').addEventListener('click', ()=>{ calMonthDate.setMonth(calMonthDate.getMonth()-1); renderCalGrid(); });
   document.getElementById('calNextMonth').addEventListener('click', ()=>{ calMonthDate.setMonth(calMonthDate.getMonth()+1); renderCalGrid(); });
 
-  const ALTRO_TABS = ['report','tasse','scadenze','riconciliazione','posteggi','contabilita'];
+  const ALTRO_TABS = ['report','tasse','scadenze','riconciliazione','posteggi','contabilita','documenti'];
   function setActiveTabUI(tab){
     document.querySelectorAll('.bottom-tabs > button[data-tab]').forEach(b=> b.classList.toggle('active', b.dataset.tab===tab));
     document.querySelectorAll('.altro-popover button[data-tab]').forEach(b=> b.classList.toggle('active', b.dataset.tab===tab));

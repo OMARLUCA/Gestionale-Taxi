@@ -23,6 +23,8 @@
   const CONT_MAX = 20 * 1024 * 1024;
   const CONT_MESI_AVVISO = 2; // dopo quanti mesi un documento non inviato fa comparire l'avviso in Oggi
 
+  let azLista = []; // documenti azienda: stessa tabella, elenco separato (25-documenti-azienda.js)
+  const eAzienda = d => String(d.categoria).startsWith('az_');
   let contLista = [], contUtente = null, contCaricati = false, contInCorso = null, contErrore = false;
   let contVista = 'da_inviare', contCartella = null;
   const contEsclusi = new Set();   // documenti tolti dalla spunta in "Da inviare"
@@ -91,7 +93,7 @@
   function contPreparaUtente(){
     const id = currentUser && currentUser.id || null;
     if(id === contUtente) return;
-    contUtente = id; contLista = []; contCaricati = false; contInCorso = null; contErrore = false;
+    contUtente = id; contLista = []; azLista = []; azScelti.clear(); azComune = ''; contCaricati = false; contInCorso = null; contErrore = false;
     contEsclusi.clear(); contFile.clear(); contCartella = null;
     if(id){ try{ contLista = JSON.parse(localStorage.getItem(contChiaveLocale()) || '[]'); }catch(e){ contLista = []; } }
   }
@@ -107,7 +109,7 @@
         const { data, error } = await sb.from(TAB('documenti')).select('*').order('creato_il', { ascending:false });
         if(error) throw error;
         if(io !== contUtente) return false;
-        contLista = data || []; contCaricati = true; contErrore = false;
+        contLista = (data || []).filter(d=>!eAzienda(d)); azLista = (data || []).filter(eAzienda); contCaricati = true; contErrore = false;
         contRicordaElenco();
         return true;
       }catch(e){
@@ -131,7 +133,7 @@
       id, percorso, tipo, dimensione: corpo.size, mese: null
     }, dati, { titolo: dati.titolo.slice(0,200), nome_file: dati.nome_file.slice(-200) })).select().single();
     if(error){ await sb.storage.from(CONT_CASSETTA).remove([percorso]); throw error; } // niente file orfani
-    contLista.unshift(data); contFile.set(id, corpo); contRicordaElenco();
+    (eAzienda(data) ? azLista : contLista).unshift(data); contFile.set(id, corpo); contRicordaElenco();
     return data;
   }
   async function contElimina(docs){
@@ -141,7 +143,7 @@
     if(f.error) throw f.error;
     const r = await sb.from(TAB('documenti')).delete().in('id', ids);
     if(r.error) throw r.error;
-    contLista = contLista.filter(d=>!ids.includes(d.id));
+    contLista = contLista.filter(d=>!ids.includes(d.id)); azLista = azLista.filter(d=>!ids.includes(d.id));
     ids.forEach(id=>{ contFile.delete(id); contEsclusi.delete(id); });
     contRicordaElenco();
   }
@@ -179,7 +181,7 @@
     const manca = docs.filter(d=>!contFile.has(d.id));
     if(contPreparo || !manca.length || !navigator.onLine || docs.reduce((s,d)=>s + d.dimensione, 0) > 25 * 1024 * 1024) return;
     contPreparo = true;
-    try{ for(const d of manca){ if(activeTab!=='contabilita') break; await contPrendiFile(d); } }catch(e){}
+    try{ for(const d of manca){ if(activeTab!=='contabilita' && activeTab!=='documenti') break; await contPrendiFile(d); } }catch(e){}
     contPreparo = false;
   }
   // Doppioni: confronto il contenuto vero (solo con i documenti che hanno lo stesso peso, quindi è veloce);
@@ -498,7 +500,9 @@
       catch(err){ contAvvisoErrore('elimina', err); }
     });
     overlayDocDett.classList.add('show');
-    const link = q('apri');
+    contCollegaApri(d, corpo, q('apri'));
+  }
+  function contCollegaApri(d, corpo, link){
     contPrendiFile(d).then(b=>{
       if(corpo.dataset.id !== d.id) return;
       if(contDettUrl) URL.revokeObjectURL(contDettUrl);

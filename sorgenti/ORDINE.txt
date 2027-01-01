@@ -28,6 +28,7 @@ js/19-impostazioni-foglio.js
 js/20-backup.js
 js/23-contabilita.js
 js/24-fatture.js
+js/25-documenti-azienda.js
 js/21-partenza.js
 js/22-riconciliazione-carte.js
 03-coda.html

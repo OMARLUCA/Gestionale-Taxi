@@ -7,7 +7,7 @@
     const day = getDayReadonly(dayKey);
     const isToday = isSameDay(viewDate, new Date());
 
-    document.getElementById('fabAdd').style.display = (activeTab==='tasse'||activeTab==='riepilogo'||activeTab==='corrispettivi'||activeTab==='scansioni'||activeTab==='oggi'||activeTab==='riconciliazione'||activeTab==='posteggi'||activeTab==='contabilita') ? 'none' : 'flex';
+    document.getElementById('fabAdd').style.display = (activeTab==='tasse'||activeTab==='riepilogo'||activeTab==='corrispettivi'||activeTab==='scansioni'||activeTab==='oggi'||activeTab==='riconciliazione'||activeTab==='posteggi'||activeTab==='contabilita'||activeTab==='documenti') ? 'none' : 'flex';
     document.getElementById('altroPosteggiBtn').style.display = state.settings.posteggiAttivi ? '' : 'none';
 
     if(activeTab==='oggi'){
@@ -23,6 +23,7 @@
     else if(activeTab==='tasse'){ renderTasse(main); }
     else if(activeTab==='scadenze'){ renderScadenze(main); }
     else if(activeTab==='contabilita'){ renderContabilita(main); }
+    else if(activeTab==='documenti'){ renderDocumentiAzienda(main); }
     else if(activeTab==='riepilogo'){ renderRiepilogo(main); }
     else if(activeTab==='report'){ renderReportTab(main); }
     else if(activeTab==='corrispettivi'){ renderCorrispettivi(main); }
