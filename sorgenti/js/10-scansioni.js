@@ -1042,7 +1042,7 @@
   // costruite come coppie .entry-row-content/.entry-delete-reveal dentro un contenitore comune.
   function attachSwipeToDelete(container){
     let openRowContent = null;
-    function closeOpenRow(){ if(openRowContent){ openRowContent.style.transform = 'translateX(0)'; openRowContent = null; } }
+    function closeOpenRow(){ if(openRowContent){ openRowContent.style.transform = ''; openRowContent = null; } }
     container.querySelectorAll('.entry-row-content').forEach(rc=>{
       let startX=0, startY=0, dx=0, decided=false, horizontal=false;
       rc._suppressClick = false;
@@ -1058,6 +1058,7 @@
         const cy = e.touches[0].clientY - startY;
         if(!decided){ if(Math.abs(cx)>8 || Math.abs(cy)>8){ decided=true; horizontal = Math.abs(cx)>Math.abs(cy); } }
         if(!horizontal) return;
+        rc.style.willChange = 'transform'; // solo mentre la riga si muove
         dx = Math.min(0, Math.max(cx, -REVEAL-16));
         rc.style.transform = `translateX(${dx}px)`;
       }, {passive:true});
@@ -1067,7 +1068,8 @@
           rc._suppressClick = true;
           setTimeout(()=> rc._suppressClick=false, 300);
           if(dx < -REVEAL*0.5){ rc.style.transform = `translateX(-${REVEAL}px)`; openRowContent = rc; }
-          else { rc.style.transform = 'translateX(0)'; if(openRowContent===rc) openRowContent=null; }
+          else { rc.style.transform = ''; if(openRowContent===rc) openRowContent=null; }
+          setTimeout(()=>{ rc.style.willChange = ''; }, 250);
         }
       });
     });

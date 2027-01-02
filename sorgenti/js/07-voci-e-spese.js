@@ -225,7 +225,7 @@
 
     let openRowContent = null;
     function closeOpenRow(){
-      if(openRowContent){ openRowContent.style.transform = 'translateX(0)'; openRowContent = null; }
+      if(openRowContent){ openRowContent.style.transform = ''; openRowContent = null; }
     }
     card.querySelectorAll('.entry-row-content').forEach(rc=>{
       let startX=0, startY=0, dx=0, decided=false, horizontal=false, suppressClick=false;
@@ -243,6 +243,7 @@
           if(Math.abs(cx)>8 || Math.abs(cy)>8){ decided=true; horizontal = Math.abs(cx)>Math.abs(cy); }
         }
         if(!horizontal) return;
+        rc.style.willChange = 'transform'; // solo mentre la riga si muove
         dx = Math.min(0, Math.max(cx, -REVEAL-16));
         rc.style.transform = `translateX(${dx}px)`;
       }, {passive:true});
@@ -252,7 +253,8 @@
           suppressClick = true;
           setTimeout(()=> suppressClick=false, 300);
           if(dx < -REVEAL*0.5){ rc.style.transform = `translateX(-${REVEAL}px)`; openRowContent = rc; }
-          else { rc.style.transform = 'translateX(0)'; if(openRowContent===rc) openRowContent=null; }
+          else { rc.style.transform = ''; if(openRowContent===rc) openRowContent=null; }
+          setTimeout(()=>{ rc.style.willChange = ''; }, 250);
         }
       });
       rc.addEventListener('click', ()=>{

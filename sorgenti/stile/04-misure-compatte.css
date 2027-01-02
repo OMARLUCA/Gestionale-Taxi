@@ -152,3 +152,11 @@
   .pdf-pronto{display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:12px;}
   .pdf-pronto b{grid-column:1/-1; font-size:15px; font-weight:600;}
   .pdf-pronto .save-btn{display:block; width:100%; margin:0; text-align:center; text-decoration:none; box-sizing:border-box;}
+
+  /* Schermi grandi (iPad): meno lavoro per la grafica, così non restano pezzi di pagina non disegnati. */
+  html{background-color:#F3EEE6 !important;}
+  @media (min-width:820px){
+    .duomo-bg{left:auto !important; width:640px;}
+    header.top.scrolled{background:#F8F2E8 !important; -webkit-backdrop-filter:none !important; backdrop-filter:none !important;}
+    .bottom-tabs, .altro-popover{background:#FFFDF8 !important; -webkit-backdrop-filter:none !important; backdrop-filter:none !important;}
+  }
