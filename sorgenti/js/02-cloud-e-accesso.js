@@ -779,6 +779,7 @@
     await loadState();          // locale (istantaneo, funziona offline)
     try{ if(pulisciScansioniOrfane() > 0) await saveState(); }catch(_){}
     if(typeof renderMain==='function') renderMain();
+    abbonamentoLeggi();         // in background: solo per chi deve pagare
     cloudPull();                // in background: allinea col cloud
   }
 

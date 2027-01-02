@@ -24,13 +24,14 @@
         .map(d=> Object.assign({}, d, { giorni: daysUntil(d.scadenza) }))
         .filter(d=> d.giorni<=30 && !alertDismissedIds.includes(d.id))
         .sort((a,b)=>a.giorni-b.giorni);
+      const abb = abbonamentoAvviso();
       const voci = scadenze.map(d=>({ testo:d.titolo, rossa:d.giorni<0, vai:()=> goToTab('scadenze'),
         quando: d.giorni<0 ? `scaduta da ${Math.abs(d.giorni)} gg` : (d.giorni===0 ? 'scade oggi' : `tra ${d.giorni} gg`) }))
-        .concat(contDaSollecitare().map(d=>({ testo:d.titolo, quando:'da inviare', vai:()=>{ contVista='da_inviare'; contCartella=null; goToTab('contabilita'); } })));
+        .concat(contDaSollecitare().map(d=>({ testo:d.titolo, quando:'da inviare', vai:()=>{ contVista='da_inviare'; contCartella=null; goToTab('contabilita'); } }))).concat(abb);
       if(!voci.length){ posto.innerHTML = ''; return; }
-      const nDoc = voci.length - scadenze.length, nVia = scadenze.filter(d=>d.giorni<0).length, nIn = scadenze.length - nVia;
+      const nDoc = voci.length - scadenze.length - abb.length, nVia = scadenze.filter(d=>d.giorni<0).length, nIn = scadenze.length - nVia;
       const titolo = [nVia && (nVia===1 ? '1 scaduta' : nVia + ' scadute'), nIn && nIn + ' in scadenza',
-        nDoc && (nDoc===1 ? '1 documento non inviato' : nDoc + ' documenti non inviati')].filter(Boolean).join(' · ');
+        nDoc && (nDoc===1 ? '1 documento non inviato' : nDoc + ' documenti non inviati'), abb.length && 'Abbonamento ' + abb[0].quando].filter(Boolean).join(' · ');
       posto.innerHTML = `<div class="avvisi ${voci.some(v=>v.rossa) ? 'scaduta' : ''} ${avvisiAperti ? 'aperti' : ''}">
         <button type="button" class="avvisi-testa" aria-expanded="${avvisiAperti}"><span class="avvisi-icona">⚠</span>
           <span class="avvisi-titolo"><b>${escapeHtml(titolo)}</b></span><span class="avvisi-freccia">›</span></button>
