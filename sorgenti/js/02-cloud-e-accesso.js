@@ -683,8 +683,15 @@
       });
     }
   }
-  function showNewPass(){
+  // Account creato su invito: al primo ingresso la password provvisoria va cambiata con una propria.
+  const passwordProvvisoria = u => !!(u && u.user_metadata && u.user_metadata.cambia_password === true);
+  function showNewPass(primoAccesso){
     hideLogin();
+    if(primoAccesso === true){
+      const t = document.querySelector('#overlayNewPass h3, #overlayNewPass h2'), p = document.getElementById('npIntro');
+      if(t) t.textContent = 'Scegli la tua password';
+      if(p) p.textContent = 'Quella che hai ricevuto era provvisoria. Scegline una tua: la conosci solo tu.';
+    }
     const ov = document.getElementById('overlayNewPass');
     campiAccesso(['npPassword','npPassword2'], true);
     if(ov) ov.classList.add('show');
@@ -698,12 +705,12 @@
     if(p1 !== p2){ e1.textContent='Le due password non coincidono.'; e1.style.display='block'; return; }
     const b = document.getElementById('npBtn'); const o = b.textContent; b.disabled=true; b.textContent='…';
     try{
-      const { error } = await sb.auth.updateUser({ password: p1 });
+      const { error } = await sb.auth.updateUser({ password: p1, data: { cambia_password: false } });
       if(error) throw error;
       n1.textContent = 'Password aggiornata. Riapro l\'app…'; n1.style.display='block';
       setTimeout(()=>{ location.href = window.location.origin + window.location.pathname; }, 1200);
     }catch(err){
-      e1.textContent = (err && err.message) ? err.message : 'Aggiornamento non riuscito. Il link potrebbe essere scaduto: richiedine uno nuovo.';
+      e1.textContent = /different from the old/i.test((err && err.message) || '') ? 'Scegli una password diversa da quella che hai ricevuto.' : (err && err.message) ? err.message : 'Aggiornamento non riuscito. Il link potrebbe essere scaduto: richiedine uno nuovo.';
       e1.style.display='block';
       b.disabled=false; b.textContent=o;
     }
@@ -735,10 +742,12 @@
       currentUser = res.data.user || (res.data.session && res.data.session.user);
       // Chrome/Samsung su Android: chiedo di salvare le credenziali per compilarle la volta dopo.
       try{ if(window.PasswordCredential && authMode!=='reset') await navigator.credentials.store(new PasswordCredential({ id: email, password: pw, name: email })); }catch(_){}
+      if(passwordProvvisoria(currentUser)){ showNewPass(true); return; }
       hideLogin();
       await onAuthenticated();
     }catch(e){
-      loginError(e && e.message ? e.message : 'Operazione non riuscita.');
+      const m = (e && e.message) || '';
+      loginError(/banned/i.test(m) ? 'Il tuo accesso è sospeso. Contatta chi ti ha dato l\'app.' : /invalid login credentials/i.test(m) ? 'Email o password non corrette.' : m || 'Operazione non riuscita.');
     }finally{
       btn.disabled = false;
       btn.textContent = authMode==='signup' ? 'Registrati' : (authMode==='reset' ? 'Invia link di recupero' : 'Accedi');
@@ -752,7 +761,21 @@
   // Esposta per collegarla a un pulsante nelle Impostazioni, se vuoi.
   window.taxiLogout = function(){ if(cloudOn()) doLogout(); };
 
+  // Voce in più nel menu Altro: il tasto viene creato solo se il server ha segnato l'account (app_metadata, che
+  // dall'app non si può cambiare). Per tutti gli altri nella pagina non c'è niente, neanche nascosto.
+  function voceRiservata(u){
+    const c = u && u.app_metadata && u.app_metadata.area, m = document.getElementById('altroPopover');
+    let b = document.getElementById('voceArea');
+    if(!c || !m){ if(b) b.remove(); return; }
+    if(b) return;
+    b = document.createElement('button'); b.id = 'voceArea';
+    b.innerHTML = '<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.8 3.2-5.5 6.500-5.500s5.900 1.700 6.500 5.500M16 5a3.300 3.300 0 0 1 0 6.400M18 15c2 .7 3.200 2.300 3.500 5"/></svg> ' + escapeHtml(String(u.app_metadata.area_nome || 'Area'));
+    b.addEventListener('click', ()=>{ location.href = './area/#' + encodeURIComponent(c); });
+    m.appendChild(b);
+  }
+
   async function onAuthenticated(){
+    voceRiservata(currentUser);
     await loadState();          // locale (istantaneo, funziona offline)
     try{ if(pulisciScansioniOrfane() > 0) await saveState(); }catch(_){}
     if(typeof renderMain==='function') renderMain();
@@ -778,6 +801,7 @@
     sb.auth.onAuthStateChange((evt, session)=>{
       if(evt === 'PASSWORD_RECOVERY'){ showNewPass(); return; }
       currentUser = session ? session.user : null;
+      voceRiservata(currentUser);
     });
 
     // Link di recupero aperto dalla mail: mostra "nuova password", non entrare nell'app
@@ -795,6 +819,11 @@
       const { data } = await sb.auth.getSession(); // in cache: funziona anche offline
       if(data && data.session){
         currentUser = data.session.user;
+        if(passwordProvvisoria(currentUser)){
+          // Chiedo conferma al server: se l'ha già cambiata da un altro telefono, o se manca la rete, entra normalmente.
+          const v = await sb.auth.getUser().catch(()=> null);
+          if(v && v.data && passwordProvvisoria(v.data.user)){ showNewPass(true); return true; }
+        }
         await onAuthenticated();
       } else {
         showLogin();

@@ -7,7 +7,7 @@
 /* Gestionale Taxi — Service Worker
    Alza il numero di versione quando cambi index.html o gli asset,
    così il vecchio cache viene ripulito e i client prendono la nuova versione. */
-const VERSION = 'taxi31-v72';
+const VERSION = 'taxi31-v73';
 const SHELL_CACHE = 'shell-' + VERSION;
 const RUNTIME_CACHE = 'runtime-' + VERSION;
 
@@ -53,6 +53,11 @@ self.addEventListener('fetch', (event) => {
   // Supabase (auth + database): SEMPRE rete, mai cache. Offline fallisce e l'app
   // continua coi dati locali, com'è già progettata.
   if (url.hostname.endsWith('.supabase.co')) return;
+
+  // Solo la pagina principale dell'app passa dalla memoria: tutto il resto va in rete.
+  const base = new URL(self.registration.scope).pathname;
+  if (url.origin === self.location.origin && url.pathname.startsWith(base + 'area/')) return;
+  if (req.mode === 'navigate' && url.pathname !== base && url.pathname !== base + 'index.html') return;
 
   // Navigazioni (apertura pagina): la pagina arriva SUBITO dalla memoria del telefono (così il logo
   // d'avvio non sparisce e l'app si apre anche con poco segnale) e intanto la riscarico in sottofondo.
